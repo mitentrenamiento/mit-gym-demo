@@ -1,0 +1,636 @@
+const $ = (s) => document.querySelector(s),
+  modal = $("dialog"),
+  uid = () => crypto.randomUUID();
+const esc = (t) =>
+  String(t)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const date = (n = 0, base = new Date()) => {
+  let d = new Date(base);
+  d.setDate(d.getDate() + n);
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, "0"),
+    String(d.getDate()).padStart(2, "0"),
+  ].join("-");
+};
+const fmt = (d, options = { day: "numeric", month: "short" }) =>
+  new Date(d + "T12:00")
+    .toLocaleDateString("es-AR", options)
+    .replaceAll(".", "");
+const metrics = [
+  "Press de banca",
+  "Sentadilla",
+  "Peso muerto",
+  "Peso corporal",
+];
+function example() {
+  const moves = [
+    "Sentadilla con barra",
+    "Press de banca",
+    "Remo con barra",
+    "Peso muerto rumano",
+    "Press militar",
+    "Plancha abdominal",
+  ];
+  return {
+    coach: false,
+    people: ["Franco Díaz", "Sofía Ruiz"].map((name, i) => ({
+      name,
+      id: "p" + i,
+      plans: ["Fuerza total", "Tren superior", "Tren inferior"].map(
+        (title, j) => ({
+          title,
+          id: uid(),
+          minutes: 60 - j * 5,
+          items: moves.slice(j).map((name, k) => ({
+            name,
+            sets: 3,
+            reps: name.includes("Plancha") ? "40 s" : `${8 + k} reps`,
+          })),
+        }),
+      ),
+      done: [],
+      read: [],
+      logs: metrics.flatMap((metric, j) =>
+        [50, 55, 53, 60, 62.5, 60, 67.5, 70].map((v, k) => ({
+          metric,
+          date: date(4 * k - 28),
+          value: j === 3 ? 82 - k / 2 : v + j * 20 - i * 10,
+        })),
+      ),
+    })),
+    classes: Array.from({ length: 14 }, (_, i) =>
+      ["Funcional", "Musculación", "Spinning"].map((title, j) => ({
+        title,
+        id: uid(),
+        date: date(i),
+        time: ["08:00", "17:30", "20:00"][j],
+        room: `Sala ${j + 1}`,
+        limit: 12,
+        users: [],
+      })),
+    ).flat(),
+    news: [
+      {
+        id: uid(),
+        title: "Nuevo horario los sábados",
+        body: "A partir de esta semana abrimos de 8 a 14 h.",
+        date: date(),
+      },
+      {
+        id: uid(),
+        title: "Desafío de fuerza",
+        body: "Inscribite en recepción para participar del próximo desafío.",
+        date: date(-2),
+      },
+    ],
+  };
+}
+const publicDemo = document.documentElement.hasAttribute("data-demo");
+let key = publicDemo ? "" : localStorage.keyMIT || "",
+  demo = JSON.parse(localStorage.demoMIT || "null") || example(),
+  state = demo,
+  person,
+  selected,
+  page = 0,
+  day = date(),
+  metric = metrics[0],
+  planIndex = 0;
+const icon = (name) => `<i data-lucide="${name}"></i>`;
+const btn = (act, label, ic = "", cls = "") =>
+  `<button type="button" class="${cls}" data-act="${act}">${ic ? icon(ic) : ""}${label}</button>`;
+const small = (act, ic, label) =>
+  `<button type="button" data-act="${act}" aria-label="${label}" title="${label}">${icon(ic)}</button>`;
+const tabs = ["Inicio", "Planes", "Evolución", "Horarios", "Avisos", "Récords"],
+  icons = [
+    "layout-dashboard",
+    "dumbbell",
+    "chart-no-axes-combined",
+    "calendar-days",
+    "megaphone",
+    "trophy",
+  ];
+const empty = (t) => `<p class="empty">${t}</p>`;
+const head = (name, i, link) =>
+  `<div class="head"><h2>${icon(icons[i])}${name}</h2>${link ? btn("go:" + i, link, "arrow-up-right", "link") : ""}</div>`;
+function toast(t) {
+  const el = $("[role=status]");
+  el.textContent = t;
+  clearTimeout(el.timer);
+  el.timer = setTimeout(() => (el.textContent = ""), 3900);
+}
+async function request(body = {}, auth = key) {
+  if (publicDemo) throw Error("Demo sin conexión al servidor");
+  const r = await fetch("./api", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + auth },
+    body: JSON.stringify(body),
+  });
+  const result = await r.json();
+  if (result.error) throw Error(result.error);
+  return result;
+}
+function reserve(c) {
+  if (c.users.includes(person.id))
+    c.users = c.users.filter((x) => x !== person.id);
+  else if (c.users.length < c.limit) c.users.push(person.id);
+  else throw Error("Clase completa");
+}
+async function save(action, data) {
+  if (key)
+    state = await request({ action, data, id: person?.id, rev: state.rev });
+  else {
+    if (action === "add")
+      state.people.push({
+        id: uid(),
+        name: data,
+        plans: [],
+        done: [],
+        read: [],
+        logs: [],
+      });
+    else if (action === "reserve")
+      reserve(state.classes.find((c) => c.id === data));
+    else if (["classes", "news"].includes(action)) state[action] = data;
+    else person[action] = data;
+    localStorage.demoMIT = JSON.stringify(state);
+  }
+  if (action === "add") selected = state.people.at(-1).id;
+  modal.close();
+  render();
+  toast("Cambios guardados");
+  if (state.invite)
+    popup(
+      "Clave del alumno",
+      `<p>Guardá esta clave y compartila solo con ${esc(data)}. Se muestra una sola vez.</p><textarea readonly>${state.invite}</textarea>`,
+    );
+}
+function hero() {
+  const plan = person.plans[planIndex] || person.plans[0];
+  if (!plan)
+    return `<section class="hero"><b>PLAN DE ENTRENAMIENTO</b><h3>Sin plan asignado</h3>${state.coach ? btn("plan", "Crear plan", "plus", "primary") : "Tu entrenador puede asignarte una rutina."}</section>`;
+  return `<section class="hero"><b><span></span> ${state.coach ? "PLAN ASIGNADO" : "ENTRENAMIENTO DE HOY"}</b><h3>${esc(plan.title)}</h3><div class="meta">${icon("clock")} ${plan.minutes} min <em></em>${icon("dumbbell")} ${plan.items.length} ejercicios</div><div class="bottom">${btn("work:" + plan.id, state.coach ? "Ver rutina" : person.done.includes(plan.id + date()) ? "Completado" : "Empezar rutina", person.done.includes(plan.id + date()) ? "check" : "play", "primary")}<div>${person.plans.map((p, i) => `<button aria-label="Rutina ${i + 1}" data-act="slide:${i}" class="dot ${plan === p ? "on" : ""}"></button>`).join("")}</div></div></section>`;
+}
+function chart() {
+  const logs = person.logs
+    .filter((l) => l.metric === metric)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const points = page ? logs : logs.slice(-8),
+    vals = points.map((l) => l.value),
+    diff = vals.at(-1) - vals[0];
+  let min = Math.max(0, Math.min(...vals) - 5),
+    max = Math.max(...vals) + 5;
+  let xy = vals.map((v, i) => [
+    (i * 100) / Math.max(1, vals.length - 1),
+    100 - ((v - min) * 100) / (max - min),
+  ]);
+  const path = xy
+    .map(([x, y], i) =>
+      i
+        ? `C${(xy[i - 1][0] + x) / 2} ${xy[i - 1][1]} ${(xy[i - 1][0] + x) / 2} ${y} ${x} ${y}`
+        : `M${x} ${y}`,
+    )
+    .join(" ");
+  return `<section>${head(state.coach ? "Evolución" : "Mi evolución", 2, page ? "" : "Ver detalle")}<div class="head"><select id="metric" aria-label="Indicador">${metrics.map((m) => `<option ${m === metric ? "selected" : ""}>${m}</option>`).join("")}</select>${btn("log", "Registrar", "plus", "soft")}</div>${
+    !vals.length
+      ? empty("Registrá una medición para comenzar.")
+      : `<div class="score">${vals.at(-1)} <small>kg</small> ${vals.length > 1 ? `<b>${diff >= 0 ? "+" : ""}${+diff.toFixed(2)} kg</b>` : ""}</div>
+<div class="plot">${[0, 1, 2, 3, 4].map((i) => `<div style="top:${i * 25}%"><span>${+(max - (i * (max - min)) / 4).toFixed(1)}</span></div>`).join("")}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#ff6425" stop-opacity=".27"/><stop offset="1" stop-color="#ff6425" stop-opacity="0"/></linearGradient></defs><path fill="url(#fade)" d="${path} L${xy.at(-1)[0]} 100 H0Z"/><path d="${path}" fill="none" stroke="#ff6023" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>${xy.map(([x, y], i) => `<button aria-label="${fmt(points[i].date)} ${vals[i]} kg" data-act="point:${points[i].date}" style="left:${x}%;top:${y}%"></button>${(i % Math.ceil(vals.length / 5) === 0 && x < 91) || i === vals.length - 1 ? `<label style="left:${x}%">${fmt(points[i].date)}</label>` : ""}`).join("")}</div>`
+  }</section>${
+    page
+      ? `<section><h2>Historial</h2>${logs
+          .reverse()
+          .map(
+            (l) =>
+              `<div class="row">${esc(l.date)}<strong>${l.value} kg</strong>${small("delLog:" + l.date, "trash-2", "Eliminar medición")}</div>`,
+          )
+          .join("")}</section>`
+      : ""
+  }`;
+}
+const started = (c) =>
+  Date.parse(c.date + "T" + c.time + ":00-03:00") <= Date.now();
+function schedule() {
+  let start = date(
+    -((new Date(day + "T12:00").getDay() + 6) % 7),
+    day + "T12:00",
+  );
+  return `<section>${head("Horarios", 3, page ? "" : "Ver agenda")}<div class="head month">${small("week:-7", "chevron-left", "Semana anterior")}<strong>${fmt(day, { month: "long", year: "numeric" })}</strong>${small("week:7", "chevron-right", "Semana siguiente")}</div><div class="week">${Array.from(
+    { length: 7 },
+    (_, i) => {
+      let d = date(i, start + "T12:00");
+      return btn(
+        "day:" + d,
+        `<span>${fmt(d, { weekday: "short" })}</span>${+d.slice(-2)}`,
+        "",
+        d === day ? "active" : d === date() ? "today" : "",
+      );
+    },
+  ).join("")}</div>${
+    state.classes
+      .filter((c) => c.date === day)
+      .sort((a, b) => a.time.localeCompare(b.time))
+      .map(
+        (c) =>
+          `<div class="row"><strong>${c.time}</strong><div class="grow line"><strong>${esc(c.title)}</strong><small>${esc(c.room)} · ${c.limit - c.users.length} lugares</small></div>${state.coach ? small("class:" + c.id, "pencil", "Editar clase") : started(c) ? "<small>Iniciada</small>" : btn("reserve:" + c.id, c.users.includes(person.id) ? "Reservado" : c.users.length >= c.limit ? "Completo" : "Reservar", "", c.users.includes(person.id) ? "soft" : "outline")}</div>`,
+      )
+      .join("") || empty("Sin clases para este día.")
+  }${state.coach ? btn("class", "Agregar clase", "plus", "soft") : ""}</section>`;
+}
+function notices() {
+  return `<section>${head("Avisos", 4, page ? "" : "Ver todos")}${
+    state.news
+      .slice(0, page ? undefined : 2)
+      .map(
+        (n, i) =>
+          `<div class="row"><div class="badge">${icon(i % 2 ? "trophy" : "calendar-clock")}</div><button class="grow notice" data-act="notice:${n.id}"><strong>${esc(n.title)} ${person && !person.read.includes(n.id) ? '<i class="new"></i>' : ""}</strong><small>${esc(n.body)}</small><small>${n.date === date() ? "Hoy" : fmt(n.date)}</small></button>${small("notice:" + n.id, "chevron-right", "Abrir aviso")}</div>`,
+      )
+      .join("") || empty("Sin avisos.")
+  }${state.coach ? btn("notice", "Publicar aviso", "plus", "soft") : ""}</section>`;
+}
+demo.records ??= metrics.slice(0, 3).flatMap((title, j) =>
+  ["Sofía R.", "Franco D.", "Mateo G."].map((athlete, i) => ({
+    id: uid(),
+    athlete,
+    title,
+    date: date(-i - j - 1),
+    value: 75 + 35 * j + 12.5 * i,
+  })),
+);
+let category = "";
+function records() {
+  const groups = [...new Set(state.records.map((r) => r.title))].sort((a, b) =>
+    a.localeCompare(b, "es"),
+  );
+  if (!groups.includes(category)) category = groups[0] || "";
+  const rows = state.records
+    .filter((r) => r.title === category)
+    .sort((a, b) => b.value - a.value || a.date.localeCompare(b.date));
+  let rank = 0;
+  return `<section class="board">${head("Tabla del gimnasio", 5)}
+<p>${!key ? "Datos de ejemplo. " : ""}Solo el administrador puede publicar y modificar las marcas.</p>
+<div class="head">${groups.length ? `<select aria-label="Ejercicio" id="category">${groups.map((g) => `<option ${g === category ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}${state.admin ? btn("record", "Nuevo récord", "plus", "primary") : ""}</div>
+${
+  rows.length
+    ? `<table><thead><tr><th scope="col">Puesto</th><th scope="col">Atleta</th><th scope="col">Marca</th><th scope="col">Fecha</th>${state.admin ? '<th scope="col">Editar</th>' : ""}</tr></thead><tbody>${rows
+        .map((r, i) => {
+          if (!i || rows[i - 1].value !== r.value) rank = i + 1;
+          return `<tr><td><b class="rank rank${rank}">${rank}°</b></td><td>${esc(r.athlete)}</td><td>${r.value.toLocaleString("es-AR")} kg</td><td>${r.date.split("-").reverse().join("/")}</td>${state.admin ? `<td>${small("record:" + r.id, "pencil", "Editar récord")}</td>` : ""}</tr>`;
+        })
+        .join("")}</tbody></table>`
+    : empty("Todavía no hay récords publicados.")
+}</section>`;
+}
+function editRecord(id) {
+  if (!state.admin) return;
+  const r = state.records.find((x) => x.id === id);
+  return popup(
+    id ? "Editar récord" : "Nuevo récord",
+    field(
+      "Ejercicio",
+      "title",
+      r?.title || category,
+      "text",
+      'list="exercises"',
+    ) +
+      `<datalist id="exercises">${[...new Set([...metrics.slice(0, 3), ...state.records.map((x) => x.title)])].map((x) => `<option value="${esc(x)}"></option>`).join("")}</datalist>` +
+      field("Nombre o alias visible para todos", "athlete", r?.athlete) +
+      field(
+        "Marca en kg",
+        "value",
+        r?.value,
+        "number",
+        'min="0.01" max="1500" step="0.01"',
+      ) +
+      field("Fecha", "date", r?.date || date(), "date", `max="${date()}"`) +
+      remove("records", id),
+    async (d) => {
+      const title = d.title.trim(),
+        athlete = d.athlete.trim();
+      if (!title || !athlete) throw Error("Completá el ejercicio y el nombre.");
+      category =
+        state.records.find((x) => x.title.toLowerCase() === title.toLowerCase())
+          ?.title || title;
+      await update(
+        "records",
+        {
+          id: id || uid(),
+          title: category,
+          athlete,
+          date: d.date,
+          value: +d.value,
+        },
+        id,
+      );
+    },
+    "Publicar",
+  );
+}
+function render() {
+  person = state.people.find((p) => p.id === selected) || state.people[0];
+  selected = person?.id;
+  const coach = state.coach;
+  let name = state.admin
+    ? "Administrador"
+    : coach
+      ? "Entrenador"
+      : person?.name || "Alumno";
+  const plans = () =>
+    `<section>${head("Planes de entrenamiento", 1)}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicios</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+  $("#root").innerHTML =
+    `<header><div><button class="brand" data-act="go:0"><img src="192.png">MIT <span>GYM</span></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && state.news.some((n) => !person.read.includes(n.id)) ? '<i class="new"></i>' : ""}${btn(
+      "account",
+      `<b>${esc(
+        name
+          .split(" ")
+          .map((x) => x[0])
+          .join("")
+          .slice(0, 2),
+      )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
+    )}</div></div></header>
+<main><div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page ? tabs[page] : state.admin ? "Panel del administrador" : coach ? "Panel del entrenador" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(coach && page !== 5) || !key ? `<div class="actions">${coach && page !== 5 ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+${!person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
+<footer>${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
+  lucide.createIcons();
+}
+function popup(title, body, submit, saveLabel = "Guardar") {
+  modal.innerHTML = `<form><div class="head"><h2>${esc(title)}</h2>${small("close", "x", "Cerrar")}</div>${body}<p class="error"></p>${submit ? `<button class="primary">${saveLabel}</button>` : ""}</form>`;
+  modal.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault();
+    if (!submit) return;
+    e.submitter.disabled = true;
+    try {
+      await submit(Object.fromEntries(new FormData(e.target)), e.target);
+    } catch (err) {
+      $(".error").textContent = err.message;
+    } finally {
+      e.submitter.disabled = false;
+    }
+  };
+  lucide.createIcons();
+  modal.showModal();
+}
+const field = (label, name, v = "", type = "text", attr = "") =>
+  `<label>${label}<input required name="${name}" type="${type}" value="${esc(v)}" maxlength="70" ${attr}></label>`;
+const number = (label, name, v, min = 1) =>
+  field(label, name, v, "number", `min="${min}" max="999"`);
+const remove = (act, id) =>
+  id ? btn(act + ":" + id, "Eliminar", "trash-2", "danger") : "";
+const move = (m = {}) =>
+  `<div class="move">${field("Ejercicio", "name", m.name)}${number("Series", "sets", m.sets || 3)}${field("Reps o tiempo", "reps", m.reps || "10")}${small("remove", "x", "Quitar ejercicio")}</div>`;
+function update(collection, item, id) {
+  return save(
+    collection,
+    id
+      ? collectionList(collection).map((x) => (x.id === id ? item : x))
+      : [item, ...collectionList(collection)],
+  );
+}
+const collectionList = (k) => state[k] || person[k];
+async function act(action, el) {
+  let [a, id] = action.split(":"),
+    p = person?.plans.find((x) => x.id === id),
+    c = state.classes.find((x) => x.id === id),
+    n = state.news.find((x) => x.id === id);
+  switch (a) {
+    case "close":
+      return modal.close();
+    case "go":
+      page = +id;
+      window.scrollTo(0, 0);
+      break;
+    case "account":
+      return popup(
+        state.admin
+          ? "Administrador"
+          : state.coach
+            ? "Entrenador"
+            : person.name,
+        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : btn("login", "Ingresar con clave", "key-round", "primary")}`,
+      );
+    case "login":
+      if (publicDemo) return;
+      return popup(
+        "Ingresar con clave",
+        field("Clave personal", "key", "", "password"),
+        async (d) => {
+          state = await request({}, d.key.trim());
+          key = d.key.trim();
+          localStorage.keyMIT = key;
+          page = 0;
+          selected = null;
+          modal.close();
+          render();
+        },
+        "Ingresar",
+      );
+    case "logout":
+      localStorage.removeItem("keyMIT");
+      location.reload();
+      return;
+    case "switch":
+      state.coach = !state.coach;
+      localStorage.demoMIT = JSON.stringify(state);
+      break;
+    case "slide":
+      planIndex = +id;
+      break;
+    case "week":
+      day = date(+id, day + "T12:00");
+      break;
+    case "day":
+      day = id;
+      break;
+    case "reserve":
+      if (started(c)) return toast("Esta clase ya comenzó");
+      if (c.users.includes(person.id) && !confirm("¿Cancelar tu reserva?"))
+        return;
+      return save("reserve", id);
+    case "add":
+      return popup(
+        "Nuevo alumno",
+        field("Nombre y apellido", "name", "", "text", 'pattern=".*\\S.*"'),
+        (d) => save("add", d.name.trim()),
+      );
+    case "plan":
+      return popup(
+        "Plan de entrenamiento",
+        field("Nombre del plan", "title", p?.title) +
+          number("Duración en minutos", "minutes", p?.minutes || 60) +
+          `<div id="moves">${(p?.items || [{}]).map(move).join("")}</div>` +
+          btn("more", "Agregar ejercicio", "plus", "soft") +
+          remove("plans", id),
+        async (d, f) => {
+          const items = [...f.querySelectorAll(".move")].map((r) =>
+            Object.fromEntries(
+              [...r.querySelectorAll("input")].map((x) => [x.name, x.value]),
+            ),
+          );
+          if (!items.length) throw Error("Agregá un ejercicio.");
+          await update(
+            "plans",
+            { id: id || uid(), title: d.title, minutes: +d.minutes, items },
+            id,
+          );
+        },
+      );
+    case "remove":
+      return el.closest(".move").remove();
+    case "more":
+      $("#moves").insertAdjacentHTML("beforeend", move());
+      lucide.createIcons();
+      return;
+    case "work": {
+      const done = person.done.includes(id + date());
+      return popup(
+        p.title,
+        p.items
+          .map(
+            (m, i) =>
+              `<label class="row">${state.coach ? i + 1 : `<input type="checkbox" required ${done ? "checked" : ""}>`}<div><strong>${esc(m.name)}</strong><small>${+m.sets} series × ${esc(m.reps)}</small></div></label>`,
+          )
+          .join("") +
+          (state.coach
+            ? btn("plan:" + id, "Editar plan", "pencil", "soft")
+            : ""),
+        state.coach
+          ? null
+          : () =>
+              save(
+                "done",
+                done
+                  ? person.done.filter((x) => x !== id + date())
+                  : [...person.done, id + date()],
+              ),
+        done ? "Deshacer finalización" : "Completar rutina",
+      );
+    }
+    case "log":
+      return popup(
+        metric,
+        field("Fecha", "date", date(), "date", `max="${date()}"`) +
+          field(
+            "Peso en kg",
+            "value",
+            "",
+            "number",
+            'min="0.01" step="0.01" max="1500"',
+          ) +
+          "<small>Se guarda una medición por día para este indicador.</small>",
+        (d) =>
+          save("logs", [
+            ...person.logs.filter(
+              (l) => l.metric !== metric || l.date !== d.date,
+            ),
+            { metric, date: d.date, value: +d.value },
+          ]),
+      );
+    case "point":
+      return toast(
+        fmt(id) +
+          " · " +
+          person.logs.find((l) => l.date === id && l.metric === metric).value +
+          " kg",
+      );
+    case "delLog":
+      if (confirm("¿Eliminar esta medición?"))
+        return save(
+          "logs",
+          person.logs.filter((l) => l.date !== id || l.metric !== metric),
+        );
+      return;
+    case "class":
+      return popup(
+        "Clase",
+        field("Actividad", "title", c?.title) +
+          field("Sala", "room", c?.room) +
+          field("Fecha", "date", c?.date || day, "date") +
+          field("Hora", "time", c?.time, "time") +
+          number("Cupos", "limit", c?.limit || 12, c?.users.length || 1) +
+          (c
+            ? `<p>Reservas · ${c.users.map((x) => esc(state.people.find((u) => u.id === x)?.name)).join(", ") || "Sin reservas"}</p>`
+            : "") +
+          remove("classes", id),
+        (d) => {
+          day = d.date;
+          return update(
+            "classes",
+            { ...d, id: id || uid(), limit: +d.limit, users: c?.users || [] },
+            id,
+          );
+        },
+      );
+    case "record":
+      return editRecord(id);
+    case "notice":
+      if (!state.coach) {
+        if (!person.read.includes(id)) await save("read", [...person.read, id]);
+        return popup(
+          n.title,
+          `<small>${fmt(n.date)}</small><p>${esc(n.body)}</p>`,
+        );
+      }
+      return popup(
+        "Aviso",
+        field("Título", "title", n?.title) +
+          `<label>Mensaje<textarea required name="body" maxlength="2000">${esc(n?.body || "")}</textarea></label>` +
+          remove("news", id),
+        (d) => update("news", { ...d, id: uid(), date: date() }, id),
+        "Publicar",
+      );
+    case "classes":
+    case "records":
+    case "news":
+    case "plans":
+      if (confirm("¿Eliminar este elemento?"))
+        return save(
+          a,
+          collectionList(a).filter((x) => x.id !== id),
+        );
+      return;
+  }
+  render();
+}
+document.onclick = (e) => {
+  let b = e.target.closest("[data-act]");
+  if (b) act(b.dataset.act, b).catch((err) => toast(err.message));
+};
+document.onchange = (e) => {
+  if (e.target.id === "category") {
+    category = e.target.value;
+    render();
+  }
+  if (e.target.id === "person") {
+    selected = e.target.value;
+    planIndex = 0;
+    render();
+  }
+  if (e.target.id === "metric") {
+    metric = e.target.value;
+    render();
+  }
+};
+async function refresh() {
+  if (!key || modal.open) return;
+  try {
+    let next = await request();
+    if ((state.rev === undefined || next.rev > state.rev) && !modal.open) {
+      state = next;
+      render();
+    }
+  } catch (e) {
+    toast("No se pudo actualizar. " + e.message);
+    if (state === demo) {
+      localStorage.removeItem("keyMIT");
+      key = "";
+      render();
+    }
+  }
+}
+if (key) refresh();
+else render();
+if (!publicDemo) setInterval(refresh, 20000);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
