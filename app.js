@@ -90,7 +90,9 @@ function example() {
   };
 }
 const publicDemo = document.documentElement.hasAttribute("data-demo");
-let key = publicDemo ? "" : localStorage.keyMIT || "",
+const cloud = document.querySelector('meta[name="mit-supabase"]');
+const sessionKey = cloud ? "mit:" + cloud.content : "keyMIT";
+let key = publicDemo ? "" : localStorage.getItem(sessionKey) || "",
   demo = JSON.parse(localStorage.demoMIT || "null") || example(),
   state = demo,
   person,
@@ -124,12 +126,29 @@ function toast(t) {
 }
 async function request(body = {}, auth = key) {
   if (publicDemo) throw Error("Demo sin conexión al servidor");
-  const r = await fetch("./api", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + auth },
-    body: JSON.stringify(body),
-  });
+  const r = cloud
+    ? await fetch(cloud.content + "/rest/v1/rpc/mit_gym", {
+        method: "POST",
+        headers: {
+          apikey: cloud.dataset.publishable,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ access_key: auth, payload: body }),
+        cache: "no-store",
+        redirect: "error",
+      })
+    : await fetch("./api", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + auth },
+        body: JSON.stringify(body),
+      });
   const result = await r.json();
+  if (cloud && !r.ok)
+    throw Error(
+      result.code === "P0001"
+        ? result.message
+        : "No se pudo completar la operación. Revisá los datos y la conexión.",
+    );
   if (result.error) throw Error(result.error);
   return result;
 }
@@ -351,7 +370,7 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main><div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page ? tabs[page] : state.admin ? "Panel del administrador" : coach ? "Panel del entrenador" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(coach && page !== 5) || !key ? `<div class="actions">${coach && page !== 5 ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+<main>${cloud && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("login", "Ingresar con clave", "key-round", "primary")}</div>` : ""}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page ? tabs[page] : state.admin ? "Panel del administrador" : coach ? "Panel del entrenador" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(coach && page !== 5) || !key ? `<div class="actions">${coach && page !== 5 ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${!person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
   lucide.createIcons();
@@ -419,7 +438,7 @@ async function act(action, el) {
         async (d) => {
           state = await request({}, d.key.trim());
           key = d.key.trim();
-          localStorage.keyMIT = key;
+          localStorage.setItem(sessionKey, key);
           page = 0;
           selected = null;
           modal.close();
@@ -428,7 +447,7 @@ async function act(action, el) {
         "Ingresar",
       );
     case "logout":
-      localStorage.removeItem("keyMIT");
+      localStorage.removeItem(sessionKey);
       location.reload();
       return;
     case "switch":
@@ -624,7 +643,8 @@ async function refresh() {
   } catch (e) {
     toast("No se pudo actualizar. " + e.message);
     if (state === demo) {
-      localStorage.removeItem("keyMIT");
+      if (e.message === "Clave de acceso inválida")
+        localStorage.removeItem(sessionKey);
       key = "";
       render();
     }

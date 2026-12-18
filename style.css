@@ -795,3 +795,16 @@ html[data-demo] footer {
   padding: 12px 0 36px;
   font-size: 12px;
 }
+.cloudLogin {
+  margin-top: 18px;
+  padding: 12px 16px;
+  background: #fff;
+  border-radius: 15px;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.cloudLogin button {
+  font-size: 13px;
+  padding: 10px 14px;
+}
