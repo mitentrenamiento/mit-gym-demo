@@ -26,6 +26,81 @@ const metrics = [
   "Peso muerto",
   "Peso corporal",
 ];
+const objectives = {
+  "Aumentar de peso": ["Peso corporal", 1],
+  "Bajar de peso": ["Peso corporal", -1],
+  "Mejorar la resistencia": ["Actividad continua", 1],
+  "Aumentar la fuerza": ["Press de banca", 1],
+  "Reducir cintura": ["Cintura", -1],
+  "Reducir grasa corporal": ["Grasa corporal", -1],
+  "Ganar masa muscular": ["Masa muscular", 1],
+};
+const units = {
+  "Actividad continua": "min",
+  "Grasa corporal": "%",
+  Cintura: "cm",
+  Cadera: "cm",
+  Pecho: "cm",
+  Brazo: "cm",
+  Muslo: "cm",
+  "Masa muscular": "kg",
+};
+const unit = (m) => units[m] || "kg";
+const pretty = (v) =>
+  Number(v).toLocaleString("es-AR", { maximumFractionDigits: 2 });
+function goalPanel() {
+  if (!person || state.admin || (state.coach && !managing())) return "";
+  const data = person.profile;
+  const goal = objectives[data?.goal];
+  const edit = btn(
+    "profile",
+    managing() ? "Ficha del alumno" : "Mi ficha",
+    "clipboard-list",
+    "link",
+  );
+  if (!Array.isArray(goal))
+    return `<div class="goal head"><strong>Objetivo pendiente</strong>${edit}</div>`;
+  const [indicator, sign] = goal;
+  const results = person.logs
+    .filter((l) => l.metric === indicator && l.date >= data.since)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const original =
+    data.created === data.since
+      ? data[
+          Object.keys(measureNames).find((k) => measureNames[k] === indicator)
+        ]
+      : null;
+  const start = Number(original) || results[0]?.value,
+    now = results.at(-1)?.value;
+  const amount = (v) => pretty(v) + " " + unit(indicator);
+  const change = (now - start) * sign;
+  let info =
+    results.length < 2 && (!results.length || !change)
+      ? results.length
+        ? "Registrá otra medición en una fecha diferente para comparar."
+        : "Registrá la primera medición para ver tu avance."
+      : change === 0
+        ? "Sin cambios desde el inicio."
+        : amount(Math.abs(change)) +
+          (change > 0 ? " de avance" : " en sentido contrario al objetivo");
+  const remaining = (data.target - start) * sign;
+  let bar = "";
+  if (data.target && results.length) {
+    if ((data.target - now) * sign <= 0) info = "Meta alcanzada";
+    if (remaining > 0) {
+      const pct = Math.floor(
+        Math.min(100, Math.max(0, (change / remaining) * 100)),
+      );
+      bar = `<progress max="100" value="${pct}" aria-label="Avance hacia la meta"></progress><small>${pct}% del recorrido hasta la meta</small>`;
+    }
+  }
+  return `<div class="goal"><div class="head"><strong>${esc(data.goal)}</strong>${edit}</div>
+ <div class="goalValues"><div>Inicio<b>${start ? amount(start) : "—"}</b></div><div>Actual<b>${now ? amount(now) : "—"}</b></div>${data.target ? `<div>Meta<b>${amount(data.target)}</b></div>` : ""}</div>
+ ${bar}<p>${info}</p>
+ ${indicator === "Actividad continua" ? "<small>Compará la misma actividad a un ritmo similar.</small>" : ""}
+ ${btn("goalMetric", indicator, "chart-no-axes-combined", "soft")}</div>`;
+}
+metrics.push(...Object.keys(units));
 function example() {
   const moves = [
     "Sentadilla con barra",
@@ -54,7 +129,7 @@ function example() {
       ),
       done: [],
       read: [],
-      logs: metrics.flatMap((metric, j) =>
+      logs: metrics.slice(0, 4).flatMap((metric, j) =>
         [50, 55, 53, 60, 62.5, 60, 67.5, 70].map((v, k) => ({
           metric,
           date: date(4 * k - 28),
@@ -168,6 +243,188 @@ async function request(body = {}, auth = key) {
   if (result.error) throw Error(result.error);
   return result;
 }
+const phoneInput = (phone = "") =>
+  field(
+    "Número de teléfono",
+    "phone",
+    phone,
+    "tel",
+    'autocomplete="tel" placeholder="Ej. +54 9 11 1234 5678"',
+  );
+function phoneDigits(value) {
+  const n = value.replace(/[()\s.-]/g, "").replace(/^\+|^00/, "");
+  if (!/^[1-9]\d{7,14}$/.test(n))
+    throw Error(
+      "Ingresá el número con código de país y área, sin el 0 inicial.",
+    );
+  return n;
+}
+const deviceKey = (n) => sessionKey + ":device:" + n;
+function chooseMetric(p) {
+  const goal = objectives[p?.profile?.goal];
+  metric = Array.isArray(goal) ? goal[0] : metrics[0];
+}
+function enterSession(token, result) {
+  chooseMetric(result.people[0]);
+  key = token;
+  state = result;
+  studentPanel = false;
+  planIndex = 0;
+  page = 0;
+  selected = null;
+  localStorage.setItem(sessionKey, key);
+  modal.close();
+  render();
+  if (!state.coach && person?.phone && !person.profile) editProfile();
+}
+function accessPhone(activate = false, phone = "") {
+  popup(
+    activate ? "Registrar celular" : "Ingresar con teléfono",
+    phoneInput(phone) +
+      (activate
+        ? `<p>Activá solo tu celular personal. Pedile al entrenador tu código de un solo uso. Después vas a completar tu ficha y elegir tu objetivo.</p>${field("Código de activación", "pin", "", "text", 'autocomplete="one-time-code" autocapitalize="none"')}`
+        : `<small>Ingresá el mismo número con código de país y área. Si compartís el celular, elegí Desvincular en tu perfil al salir.</small>${btn("activate", "Soy nuevo o cambié de celular", "smartphone", "soft")}`),
+    async (d) => {
+      const n = phoneDigits(d.phone);
+      const token = activate
+        ? (
+            await request(
+              { action: "activate", data: { phone: n } },
+              d.pin.trim().toLowerCase().replace(/\s/g, ""),
+            )
+          ).session
+        : localStorage.getItem(deviceKey(n));
+      if (!token)
+        throw Error(
+          "Este número no está habilitado en este dispositivo. Elegí «Soy nuevo o cambié de celular».",
+        );
+      if (activate) localStorage.setItem(deviceKey(n), token);
+      const result = await request({}, token);
+      if (result.coach || result.people[0]?.phone !== n)
+        throw Error("Revisá el número o pedí un nuevo código.");
+      enterSession(token, result);
+    },
+    activate ? "Activar y continuar" : "Ingresar",
+  );
+}
+function enroll(link = false) {
+  if (!isTrainer()) return;
+  popup(
+    link ? "Habilitar celular" : "Registrar alumno",
+    (link
+      ? `<strong>${esc(person.name)}</strong>`
+      : field("Nombre y apellido", "name")) +
+      phoneInput(link ? person.phone : "") +
+      `<small>Usá el código de país y de área. El código de activación vence en 24 horas.</small>${link ? "<p>Al generar el código, el acceso anterior de este alumno dejará de funcionar.</p>" : ""}`,
+    (d) => {
+      if (!link && !d.name.trim()) throw Error("Ingresá el nombre.");
+      return save(link ? "link" : "enroll", {
+        phone: phoneDigits(d.phone),
+        name: link ? person.name : d.name.trim(),
+      });
+    },
+    "Generar código",
+  );
+}
+function editProfile() {
+  if (!person || state.admin || (state.coach && !managing())) return;
+  const old = person.profile;
+  popup(
+    managing() ? "Ficha del alumno" : "Mi ficha",
+    `<small>El alumno y el entrenador pueden consultar y actualizar esta ficha.</small>` +
+      profileFields(old || {}, person.name),
+    async (d) => {
+      const profile = profileData(d, old);
+      metric = objectives[profile.goal][0];
+      await save("profile", profile);
+    },
+    "Guardar ficha",
+  );
+}
+const measureNames = {
+  weight: "Peso corporal",
+  waist: "Cintura",
+  hip: "Cadera",
+  chest: "Pecho",
+  arm: "Brazo",
+  thigh: "Muslo",
+  fat: "Grasa corporal",
+  lean: "Masa muscular",
+  minutes: "Actividad continua",
+  bench: "Press de banca",
+};
+function profileFields(p = {}, name = "") {
+  const measure = (k, title, max, required = false) =>
+    `<label>${title}<input type="number" inputmode="${k === "age" ? "numeric" : "decimal"}" min="${k === "age" ? 1 : 0.01}" max="${max}" step="${k === "age" ? 1 : 0.01}" name="${k}" value="${esc(p[k] ?? "")}" ${required ? "required" : ""}></label>`;
+  return `<div class="ficha">
+ <fieldset><legend>Datos personales</legend>
+ ${name ? `<strong>${esc(name)}</strong>` : field("Nombre y apellido", "name", "", "text", 'autocomplete="name"')}
+ <div class="pair">${measure("age", "Edad en años", 120, true)}${measure("height", "Altura (cm)", 300, true)}</div>
+ ${choices("Sexo", "sex", ["Prefiero no decirlo", "Femenino", "Masculino", "Otro"], p.sex)}
+ </fieldset>
+ <fieldset><legend>Objetivo principal</legend>
+ ${choices("¿Qué querés lograr?", "goal", Object.keys(objectives), p.goal, "Elegí un objetivo")}
+ <div id="targetField">${targetField(p.goal, p.target)}</div>
+ </fieldset>
+ <fieldset><legend>Mediciones iniciales</legend>
+ <small>Solo el peso es obligatorio. Registrá los cambios posteriores en Evolución.</small>
+ <div class="pair">${Object.entries(measureNames)
+   .map(([k, m]) =>
+     measure(
+       k,
+       (k === "weight" ? "Peso" : k === "minutes" ? "Actividad continua" : m) +
+         " (" +
+         unit(m) +
+         ")",
+       k === "fat" ? 100 : 1500,
+       k === "weight",
+     ),
+   )
+   .join("")}</div>
+ </fieldset></div>`;
+}
+function targetField(goal, target) {
+  const info = objectives[goal];
+  if (!Array.isArray(info)) return "";
+  const m = info[0];
+  return `<label>Meta opcional · ${m} (${unit(m)})<input name="target" type="number" step="0.01" min="0.01" max="${unit(m) === "%" ? 100 : 1500}" inputmode="decimal" value="${esc(target ?? "")}"></label>`;
+}
+function profileData(d, old) {
+  const info = objectives[d.goal];
+  if (!Array.isArray(info)) throw Error("Elegí un objetivo.");
+  const p = {
+    sex: d.sex,
+    age: +d.age,
+    height: +d.height,
+    goal: d.goal,
+    since: old?.goal === d.goal ? old.since : date(),
+    created: old?.created || date(),
+  };
+  for (const k of [...Object.keys(measureNames), "target"])
+    if (d[k]) p[k] = +d[k];
+  const baseline = Object.keys(measureNames).find(
+    (k) => measureNames[k] === info[0],
+  );
+  if (
+    p.target &&
+    p.since === p.created &&
+    p[baseline] &&
+    (p.target - p[baseline]) * info[1] <= 0
+  )
+    throw Error("Revisá que la meta coincida con la dirección del objetivo.");
+  return p;
+}
+function initialLogs(p, logs = []) {
+  const entries = Object.entries(measureNames)
+    .filter(([key]) => p[key])
+    .map(([key, metric]) => ({ metric, date: p.created, value: p[key] }));
+  return [
+    ...logs,
+    ...entries.filter(
+      (e) => !logs.some((l) => l.date === e.date && l.metric === e.metric),
+    ),
+  ];
+}
 function reserve(c) {
   if (c.users.includes(person.id))
     c.users = c.users.filter((x) => x !== person.id);
@@ -191,10 +448,13 @@ async function save(action, data) {
       reserve(state.classes.find((c) => c.id === data));
     else if (["equipment", "hours", "classes", "news"].includes(action))
       state[action] = data;
-    else person[action] = data;
+    else if (action === "profile") {
+      person.profile = data;
+      person.logs = initialLogs(data, person.logs);
+    } else person[action] = data;
     localStorage.demoMIT = JSON.stringify(state);
   }
-  if (action === "add") {
+  if (action === "add" || action === "enroll") {
     selected = state.people.at(-1).id;
     planIndex = 0;
     if (studentPanel) page = 1;
@@ -202,6 +462,14 @@ async function save(action, data) {
   modal.close();
   render();
   toast("Cambios guardados");
+  if (state.invite && ["enroll", "link"].includes(action)) {
+    const pin = state.invite;
+    delete state.invite;
+    return popup(
+      "Activar celular",
+      `<p>Compartí este código solo con ${esc(data.name)} después de comprobar su identidad. Vence en 24 horas y se usa una sola vez.</p><textarea readonly>${esc(pin)}</textarea><small>En el celular del alumno elegí Registrarme e ingresá el teléfono y el código.</small>`,
+    );
+  }
   if (state.invite)
     popup(
       "Clave del alumno",
@@ -234,18 +502,18 @@ function chart() {
         : `M${x} ${y}`,
     )
     .join(" ");
-  return `<section>${head(managing() ? "Evolución" : "Mi evolución", 2, page ? "" : "Ver detalle")}<div class="head"><select id="metric" aria-label="Indicador">${metrics.map((m) => `<option ${m === metric ? "selected" : ""}>${m}</option>`).join("")}</select>${btn("log", "Registrar", "plus", "soft")}</div>${
+  return `<section>${head(managing() ? "Evolución" : "Mi evolución", 2, page ? "" : "Ver detalle")}${goalPanel()}<div class="head"><select id="metric" aria-label="Indicador">${metrics.map((m) => `<option ${m === metric ? "selected" : ""}>${m}</option>`).join("")}</select>${btn("log", "Registrar", "plus", "soft")}</div>${
     !vals.length
       ? empty("Registrá una medición para comenzar.")
-      : `<div class="score">${vals.at(-1)} <small>kg</small> ${vals.length > 1 ? `<b>${diff >= 0 ? "+" : ""}${+diff.toFixed(2)} kg</b>` : ""}</div>
-<div class="plot">${[0, 1, 2, 3, 4].map((i) => `<div style="top:${i * 25}%"><span>${+(max - (i * (max - min)) / 4).toFixed(1)}</span></div>`).join("")}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#17698b" stop-opacity=".27"/><stop offset="1" stop-color="#17698b" stop-opacity="0"/></linearGradient></defs><path fill="url(#fade)" d="${path} L${xy.at(-1)[0]} 100 H0Z"/><path d="${path}" fill="none" stroke="#054768" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>${xy.map(([x, y], i) => `<button aria-label="${fmt(points[i].date)} ${vals[i]} kg" data-act="point:${points[i].date}" style="left:${x}%;top:${y}%"></button>${(i % Math.ceil(vals.length / 5) === 0 && x < 91) || i === vals.length - 1 ? `<label style="left:${x}%">${fmt(points[i].date)}</label>` : ""}`).join("")}</div>`
+      : `<div class="score">${vals.at(-1)} <small>${unit(metric)}</small> ${vals.length > 1 ? `<b>${diff >= 0 ? "+" : ""}${+diff.toFixed(2)} ${unit(metric)}</b>` : ""}</div>
+<div class="plot">${[0, 1, 2, 3, 4].map((i) => `<div style="top:${i * 25}%"><span>${+(max - (i * (max - min)) / 4).toFixed(1)}</span></div>`).join("")}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#17698b" stop-opacity=".27"/><stop offset="1" stop-color="#17698b" stop-opacity="0"/></linearGradient></defs><path fill="url(#fade)" d="${path} L${xy.at(-1)[0]} 100 H0Z"/><path d="${path}" fill="none" stroke="#054768" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>${xy.map(([x, y], i) => `<button aria-label="${fmt(points[i].date)} ${vals[i]} ${unit(metric)}" data-act="point:${points[i].date}" style="left:${x}%;top:${y}%"></button>${(i % Math.ceil(vals.length / 5) === 0 && x < 91) || i === vals.length - 1 ? `<label style="left:${x}%">${fmt(points[i].date)}</label>` : ""}`).join("")}</div>`
   }</section>${
     page
       ? `<section><h2>Historial</h2>${logs
           .reverse()
           .map(
             (l) =>
-              `<div class="row">${esc(l.date)}<strong>${l.value} kg</strong>${small("delLog:" + l.date, "trash-2", "Eliminar medición")}</div>`,
+              `<div class="row">${esc(l.date)}<strong>${l.value} ${unit(metric)}</strong>${small("delLog:" + l.date, "trash-2", "Eliminar medición")}</div>`,
           )
           .join("")}</section>`
       : ""
@@ -541,7 +809,7 @@ function render() {
       ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", page !== 6 && self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", page === 6 || self ? "" : "chosen")}${btn("gym", "Gimnasio", "building-2", page === 6 ? "chosen" : "")}</div>`
       : "";
   const plans = () =>
-    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + date()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("link", person.phone ? "Nuevo código" : "Habilitar celular", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + date()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
     `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && state.news.some((n) => !person.read.includes(n.id)) ? '<i class="new"></i>' : ""}${btn(
       "account",
@@ -553,7 +821,7 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main>${cloud && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("login", "Ingresar con clave", "key-round", "primary")}</div>` : ""}${switcher}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("phone", "Ingresar con teléfono", "smartphone", "primary")}${btn("activate", "Registrarme", "user-plus", "soft")}${btn("login", "Ingresar con clave", "key-round", "outline")}</div>` : ""}${switcher}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${!person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
   lucide.createIcons();
@@ -928,8 +1196,24 @@ async function act(action, el) {
           : state.coach
             ? "Entrenador"
             : person.name,
-        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : btn("login", "Ingresar con clave", "key-round", "primary")}`,
+        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${!state.coach ? btn("profile", "Mi ficha", "clipboard-list", "soft") : ""}${key && !state.coach && person?.phone ? btn("forget", "Desvincular este celular", "smartphone", "outline") : ""}${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : btn("login", "Ingresar con clave", "key-round", "primary")}`,
       );
+    case "phone":
+      return accessPhone();
+    case "activate":
+      return accessPhone(
+        true,
+        modal.open ? modal.querySelector("[name=phone]")?.value : "",
+      );
+    case "profile":
+      return editProfile();
+    case "link":
+      return enroll(true);
+    case "forget":
+      if (person?.phone) localStorage.removeItem(deviceKey(person.phone));
+      localStorage.removeItem(sessionKey);
+      location.reload();
+      return;
     case "login":
       if (publicDemo) return;
       return popup(
@@ -957,7 +1241,11 @@ async function act(action, el) {
       studentPanel = id === "students";
       page = studentPanel ? 1 : 0;
       planIndex = 0;
-      metric = metrics[0];
+      chooseMetric(
+        studentPanel
+          ? state.people.find((p) => p.id === selected) || state.people[0]
+          : state.personal,
+      );
       window.scrollTo(0, 0);
       break;
     case "switch":
@@ -983,6 +1271,7 @@ async function act(action, el) {
         return;
       return save("reserve", id);
     case "add":
+      if (key && isTrainer()) return enroll();
       return popup(
         "Nuevo alumno",
         field("Nombre y apellido", "name", "", "text", 'pattern=".*\\S.*"'),
@@ -1034,16 +1323,23 @@ async function act(action, el) {
         done ? "Deshacer finalización" : "Completar rutina",
       );
     }
+    case "goalMetric":
+      metric = objectives[person.profile.goal][0];
+      page = 2;
+      window.scrollTo(0, 0);
+      break;
     case "log":
       return popup(
         metric,
         field("Fecha", "date", date(), "date", `max="${date()}"`) +
           field(
-            "Peso en kg",
+            metric + " (" + unit(metric) + ")",
             "value",
             "",
             "number",
-            'min="0.01" step="0.01" max="1500"',
+            'min="0.01" step="0.01" max="' +
+              (unit(metric) === "%" ? 100 : 1500) +
+              '"',
           ) +
           "<small>Se guarda una medición por día para este indicador.</small>",
         (d) =>
@@ -1059,7 +1355,8 @@ async function act(action, el) {
         fmt(id) +
           " · " +
           person.logs.find((l) => l.date === id && l.metric === metric).value +
-          " kg",
+          " " +
+          unit(metric),
       );
     case "delLog":
       if (confirm("¿Eliminar esta medición?"))
@@ -1134,6 +1431,8 @@ document.onclick = (e) => {
   if (b) act(b.dataset.act, b).catch((err) => toast(err.message));
 };
 document.onchange = (e) => {
+  if (e.target.name === "goal")
+    $("#targetField").innerHTML = targetField(e.target.value);
   changeExercise(e.target);
   if (e.target.matches(".hoursDay select")) enableTimes(e.target);
   if (e.target.id === "recordStudent") {
@@ -1143,6 +1442,7 @@ document.onchange = (e) => {
   }
   if (e.target.id === "person") {
     selected = e.target.value;
+    chooseMetric(state.people.find((p) => p.id === selected));
     planIndex = 0;
     render();
   }
@@ -1156,12 +1456,17 @@ async function refresh() {
   try {
     let next = await request();
     if ((state.rev === undefined || next.rev > state.rev) && !modal.open) {
+      if (state === demo && !next.coach) chooseMetric(next.people[0]);
       state = next;
       render();
     }
   } catch (e) {
     toast("No se pudo actualizar. " + e.message);
-    if (state === demo) {
+    if (state === demo || e.message === "Clave de acceso inválida") {
+      state = demo;
+      page = 0;
+      studentPanel = false;
+      selected = null;
       if (e.message === "Clave de acceso inválida")
         localStorage.removeItem(sessionKey);
       key = "";
