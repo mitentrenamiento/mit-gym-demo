@@ -48,7 +48,7 @@ const units = {
 const unit = (m) => units[m] || "kg";
 const pretty = (v) =>
   Number(v).toLocaleString("es-AR", { maximumFractionDigits: 2 });
-function goalPanel() {
+function goalPanel(lifts) {
   if (!person || state.admin || (state.coach && !managing())) return "";
   const data = person.profile;
   const goal = objectives[data?.goal];
@@ -61,8 +61,8 @@ function goalPanel() {
   if (!Array.isArray(goal))
     return `<div class="goal head"><strong>Objetivo pendiente</strong>${edit}</div>`;
   const [indicator, sign] = goal;
-  const results = person.logs
-    .filter((l) => l.metric === indicator && l.date >= data.since)
+  const results = evolutionLogs(indicator, lifts)
+    .filter((l) => l.date >= data.since)
     .sort((a, b) => a.date.localeCompare(b.date));
   const original =
     data.created === data.since
@@ -207,7 +207,7 @@ let key = publicDemo ? "" : localStorage.getItem(sessionKey) || "",
   state = demo,
   person,
   selected,
-  page = 0,
+  page = key && location.hash === "#avisos" ? 4 : 0,
   day = date(),
   metric = metrics[0],
   planIndex = 0;
@@ -273,8 +273,8 @@ async function request(body = {}, auth = key) {
     removeAccess(auth);
     if (key === auth) {
       clearWorkoutDrafts();
+      localStorage.removeItem(pushFlag);
       key = "";
-      liftChoice = undefined;
       metric = metrics[0];
       planIndex = 0;
       state = demo;
@@ -378,6 +378,7 @@ function confirmBlock(self) {
       });
       if (!result.revoked) throw Error("No se pudo desvincular el celular.");
       clearWorkoutDrafts();
+      await stopPush().catch(() => {});
       removeAccess(key);
       location.reload();
     },
@@ -664,83 +665,93 @@ function activityCalendar() {
   </section>`;
 }
 const femaleFigure = () => person?.profile?.sex === "Femenino";
-let liftChoice;
-function strengthPanel() {
+function workoutLifts() {
   const groups = new Map();
   for (const token of person.done) {
     const session = person.workouts?.[token];
     if (!session) continue;
-    const day = token.slice(-10);
-    if (!/^\d{4}-\d\d-\d\d$/.test(day)) continue;
+    const date = token.slice(-10);
     session.items.forEach((m, i) => {
       const illustration = exercises.match(m);
-      const label = [m.name.trim(), m.equipment || illustration?.equipment]
-        .filter(Boolean)
-        .join(" · ");
+      const move = exercises.match({ name: m.name });
+      const gear = m.equipment || move?.equipment;
+      const standard =
+        move &&
+        (!m.equipment ||
+          [move.equipment, move.gear].includes(gear) ||
+          (move.id === "free" && gear === "Barra")) &&
+        {
+          bench: metrics[0],
+          squat: metrics[1],
+          free: metrics[1],
+          dead: metrics[2],
+        }[move.id];
+      const label =
+        standard ||
+        "Ejercicio · " + [m.name.trim(), gear].filter(Boolean).join(" · ");
       const id = label.toLocaleLowerCase("es-AR");
-      for (const [quantity, kg] of session.rows[i]) {
-        if (!Number.isFinite(kg) || kg <= 0 || quantity === 0) continue;
+      for (const [quantity, value] of session.rows[i]) {
+        if (!Number.isFinite(value) || value <= 0 || quantity === 0) continue;
         if (!groups.has(id))
           groups.set(id, { label, illustration, days: new Map() });
         const days = groups.get(id).days;
-        if (!days.has(day) || kg > days.get(day).kg)
-          days.set(day, { day, kg, quantity, unit: doseUnit(m) });
+        if (!days.has(date) || value > days.get(date).value)
+          days.set(date, {
+            date,
+            value,
+            quantity,
+            unit: doseUnit(m),
+            routine: true,
+          });
       }
     });
   }
-  const title = "<h2>Fuerza por ejercicio</h2>";
-  if (!groups.size)
-    return `<section class="strength">${title}<small>Al completar una rutina con kilos registrados, vas a ver acá la carga máxima de cada día.</small></section>`;
-  const options = [...groups.values()].sort((a, b) =>
+  return [...groups.values()].sort((a, b) =>
     a.label.localeCompare(b.label, "es"),
   );
-  const lift = options.find((x) => x.label === liftChoice) || options[0];
-  const data = [...lift.days.values()].sort((a, b) =>
-    a.day.localeCompare(b.day),
-  );
-  const series = data.slice(-8);
-  const last = series.at(-1);
-  const best = data.reduce((v, p) => Math.max(v, p.kg), 0);
-  const max = Math.max(...series.map((x) => x.kg)),
-    min = Math.min(...series.map((x) => x.kg));
-  const pad = Math.max(1, (max - min) * 0.2),
-    low = Math.max(0, min - pad),
-    high = max + pad;
-  const pts = series.map(({ kg }, i) => [
-    series.length === 1 ? 50 : (i * 100) / (series.length - 1),
-    (100 * (high - kg)) / (high - low),
-  ]);
-  const desc = (p) =>
-    pretty(p.kg) +
-    " kg" +
-    (p.quantity ? " · " + pretty(p.quantity) + " " + p.unit : "");
-  return `<section class="strength">${title}
- <select aria-label="Ejercicio de fuerza" id="liftChoice">${options.map((o) => `<option ${o === lift ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>
- <div class="liftHead"><div><small>Última carga máxima · ${fmt(last.day)}</small><strong>${desc(last)}</strong><small>Mejor marca personal · ${pretty(best)} kg</small></div>${exercises.thumbnail(lift.illustration, femaleFigure())}</div>
- <div class="liftPlot" role="img" aria-label="Peso máximo por día en kilos. ${series.map((p) => fmt(p.day) + " " + p.kg).join(", ")}">
- <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H100 M0 50H100 M0 100H100" stroke="#dce5ea" fill="none" vector-effect="non-scaling-stroke"/><polyline points="${pts.map((p) => p.join(",")).join(" ")}" stroke="#087799" stroke-width="3" fill="none" vector-effect="non-scaling-stroke"/></svg>
- ${pts.map(([x, y], i) => `<span style="left:${x}%;top:${y}%"><b>${pretty(series[i].kg)}</b></span>`).join("")}</div>
- <div class="liftAxis"><small>${fmt(series[0].day)}</small><small>${series.length > 1 ? fmt(last.day) : "Primera carga"}</small></div>
- <small>${series.length === 1 ? "Completá otro día para ver la curva." : "Máximo diario en kg · Últimos " + series.length + " días con carga"}</small>
- <details><summary>Ver historial completo</summary>${data
-   .reverse()
-   .map(
-     (p) =>
-       `<p>${fmt(p.day, { day: "numeric", month: "short", year: "numeric" })} · ${desc(p)}</p>`,
-   )
-   .join("")}</details></section>`;
+}
+function evolutionLogs(indicator, lifts) {
+  const days = new Map(lifts.find((x) => x.label === indicator)?.days);
+  for (const log of person.logs) {
+    if (log.metric !== indicator) continue;
+    const auto = days.get(log.date);
+    if (!auto) days.set(log.date, log);
+    else
+      days.set(log.date, {
+        ...(auto.value >= log.value ? auto : log),
+        manual: log.value,
+        automatic: auto.value,
+      });
+  }
+  return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+function sourceLabel(l) {
+  return l.routine
+    ? "Rutina" + (l.quantity ? " · " + pretty(l.quantity) + " " + l.unit : "")
+    : "Manual";
 }
 function chart() {
-  const logs = person.logs
-    .filter((l) => l.metric === metric)
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const lifts = workoutLifts();
+  const options = [
+    ...metrics,
+    ...lifts.map((x) => x.label).filter((x) => !metrics.includes(x)),
+  ];
+  if (!options.includes(metric)) metric = metrics[0];
+  const lift = lifts.find((x) => x.label === metric);
+  const strength = lift || metrics.slice(0, 3).includes(metric);
+  const logs = evolutionLogs(metric, lifts);
+  const last = logs.at(-1);
+  const summary = strength
+    ? `<small>Al terminar la rutina se guarda el mayor peso del día. Si también hay una marca manual, se grafica la mayor.</small>
+  ${last ? `<div class="liftHead"><div><small>${fmt(last.date)} · ${sourceLabel(last)}</small><strong>${pretty(last.value)} kg</strong><small>Mejor marca personal · ${pretty(Math.max(...logs.map((l) => l.value)))} kg</small></div>${exercises.thumbnail(lift?.illustration || exercises.match({ name: metric }), femaleFigure())}</div>` : ""}`
+    : "";
   const points = page ? logs : logs.slice(-8),
     vals = points.map((l) => l.value),
     diff = vals.at(-1) - vals[0];
   let min = Math.max(0, Math.min(...vals) - 5),
     max = Math.max(...vals) + 5;
   let xy = vals.map((v, i) => [
-    (i * 100) / Math.max(1, vals.length - 1),
+    vals.length === 1 ? 50 : (i * 100) / (vals.length - 1),
     100 - ((v - min) * 100) / (max - min),
   ]);
   const path = xy
@@ -750,18 +761,22 @@ function chart() {
         : `M${x} ${y}`,
     )
     .join(" ");
-  return `<section>${head(managing() ? "Evolución" : "Mi evolución", 2, page ? "" : "Ver detalle")}${goalPanel()}<div class="head"><select id="metric" aria-label="Indicador">${metrics.map((m) => `<option ${m === metric ? "selected" : ""}>${m}</option>`).join("")}</select>${btn("log", "Registrar", "plus", "soft")}</div>${
+  return `<section>${head(managing() ? "Evolución" : "Mi evolución", 2, page ? "" : "Ver detalle")}${goalPanel(lifts)}<div class="head"><select id="metric" aria-label="Indicador">${options.map((m) => `<option ${m === metric ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>${metrics.includes(metric) ? btn("log", strength ? "Manual" : "Registrar", "plus", "soft") : ""}</div>${summary}${
     !vals.length
-      ? empty("Registrá una medición para comenzar.")
-      : `<div class="score">${vals.at(-1)} <small>${unit(metric)}</small> ${vals.length > 1 ? `<b>${diff >= 0 ? "+" : ""}${+diff.toFixed(2)} ${unit(metric)}</b>` : ""}</div>
-<div class="plot">${[0, 1, 2, 3, 4].map((i) => `<div style="top:${i * 25}%"><span>${+(max - (i * (max - min)) / 4).toFixed(1)}</span></div>`).join("")}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#17698b" stop-opacity=".27"/><stop offset="1" stop-color="#17698b" stop-opacity="0"/></linearGradient></defs><path fill="url(#fade)" d="${path} L${xy.at(-1)[0]} 100 H0Z"/><path d="${path}" fill="none" stroke="#054768" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>${xy.map(([x, y], i) => `<button aria-label="${fmt(points[i].date)} ${vals[i]} ${unit(metric)}" data-act="point:${points[i].date}" style="left:${x}%;top:${y}%"></button>${(i % Math.ceil(vals.length / 5) === 0 && x < 91) || i === vals.length - 1 ? `<label style="left:${x}%">${fmt(points[i].date)}</label>` : ""}`).join("")}</div>`
+      ? empty(
+          strength
+            ? "Completá una rutina con peso para ver tu primera marca."
+            : "Registrá una medición para comenzar.",
+        )
+      : `${strength ? "" : `<div class="score">${vals.at(-1)} <small>${unit(metric)}</small> ${vals.length > 1 ? `<b>${diff >= 0 ? "+" : ""}${+diff.toFixed(2)} ${unit(metric)}</b>` : ""}</div>`}
+<div class="plot">${[0, 1, 2, 3, 4].map((i) => `<div style="top:${i * 25}%"><span>${+(max - (i * (max - min)) / 4).toFixed(1)}</span></div>`).join("")}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#17698b" stop-opacity=".27"/><stop offset="1" stop-color="#17698b" stop-opacity="0"/></linearGradient></defs><path fill="${vals.length > 1 ? "url(#fade)" : "none"}" d="${path} L${xy.at(-1)[0]} 100 H0Z"/><path d="${path}" fill="none" stroke="#054768" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>${xy.map(([x, y], i) => `<button aria-label="${fmt(points[i].date)} ${vals[i]} ${unit(metric)}" data-act="point:${points[i].date}" style="left:${x}%;top:${y}%"></button>${(i % Math.ceil(vals.length / 5) === 0 && x < 91) || i === vals.length - 1 ? `<label style="left:${x}%">${fmt(points[i].date)}</label>` : ""}`).join("")}</div>`
   }</section>${
     page
-      ? `${strengthPanel()}${activityCalendar()}<section><h2>Historial</h2>${logs
+      ? `${activityCalendar()}<section><h2>Historial</h2>${logs
           .reverse()
           .map(
             (l) =>
-              `<div class="row">${esc(l.date)}<strong>${l.value} ${unit(metric)}</strong>${small("delLog:" + l.date, "trash-2", "Eliminar medición")}</div>`,
+              `<div class="row"><div class="grow">${esc(l.date)}<small>${strength ? sourceLabel(l) : ""}${l.manual != null ? " · " + (l.routine ? "Manual " + pretty(l.manual) : "Rutina " + pretty(l.automatic)) + " kg" : ""}</small></div><strong>${pretty(l.value)} ${unit(metric)}</strong>${l.routine && l.manual == null ? "" : small("delLog:" + l.date, "trash-2", "Eliminar medición manual")}</div>`,
           )
           .join("")}</section>`
       : ""
@@ -933,9 +948,80 @@ function feeNoticeRow() {
   if (!reminder) return "";
   return `<button type="button" class="feeNotice" data-act="fees"><span class="badge">${icon("wallet")}</span><span class="grow"><strong>${reminder.title} ${reminder.unread ? '<i class="new"></i>' : ""}</strong><small>${monthLabel(reminder.month)} · Ver mi cuota</small></span>${icon("chevron-right")}</button>`;
 }
+const pushFlag = sessionKey + ":push";
+const canPush = () =>
+  cloud &&
+  window.isSecureContext &&
+  "serviceWorker" in navigator &&
+  "PushManager" in window &&
+  "Notification" in window;
+function pushPanel() {
+  if (page !== 4 || !key || !cloud) return "";
+  if (!canPush())
+    return "<p>Para recibir avisos en iPhone, agregá MIT a la pantalla de inicio y abrila desde ahí. En Android, usá Chrome actualizado.</p>";
+  const active =
+    Notification.permission === "granted" && localStorage.getItem(pushFlag);
+  return `<div class="goal"><strong>Notificaciones en este dispositivo</strong><p>${Notification.permission === "denied" ? "Permití las notificaciones de MIT en los ajustes del dispositivo." : "Recibí los nuevos avisos del gimnasio aunque la app esté cerrada."}</p>${active || Notification.permission !== "denied" ? btn("push", active ? "Desactivar" : "Activar notificaciones", "bell", "soft") : ""}</div>`;
+}
+async function pushRequest(action, endpoint, token = key) {
+  const response = await fetch(cloud.content + "/functions/v1/mit-push", {
+    method: "POST",
+    body: JSON.stringify({ token, action, endpoint }),
+    redirect: "error",
+    signal: AbortSignal.timeout(9000),
+  });
+  if (!response.ok) throw Error("No se pudo conectar con las notificaciones.");
+  return response.json();
+}
+async function stopPush() {
+  localStorage.removeItem(pushFlag);
+  if (!canPush()) return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = await reg?.pushManager?.getSubscription();
+  if (!sub) return;
+  const off = pushRequest("off", sub.endpoint).catch(() => false);
+  const removed = await sub.unsubscribe();
+  if (!removed && !(await off))
+    throw Error("Revisá los permisos de notificaciones.");
+}
+async function togglePush(el) {
+  const token = key;
+  if (!token || !canPush()) return;
+  el.disabled = true;
+  try {
+    if (localStorage.getItem(pushFlag)) await stopPush();
+    else {
+      if ((await Notification.requestPermission()) !== "granted") return;
+      const publicKey = await pushRequest("key", undefined, token);
+      const reg = await navigator.serviceWorker.ready;
+      const applicationServerKey = Uint8Array.from(
+        atob(publicKey.replaceAll("-", "+").replaceAll("_", "/") + "="),
+        (c) => c.charCodeAt(0),
+      );
+      const sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey,
+      });
+      try {
+        if (token !== localStorage.getItem(sessionKey)) throw Error();
+        await pushRequest("on", sub.endpoint, token);
+        localStorage.setItem(pushFlag, "1");
+      } catch (e) {
+        await sub.unsubscribe();
+        throw e;
+      }
+    }
+  } catch {
+    toast(
+      "No se pudo cambiar el permiso. Revisá la conexión y los ajustes del celular.",
+    );
+  } finally {
+    render();
+  }
+}
 function notices() {
   const personalNotice = feeNoticeRow();
-  return `<section>${head("Avisos", 4, page ? "" : "Ver todos")}${personalNotice}${
+  return `<section>${head("Avisos", 4, page ? "" : "Ver todos")}${pushPanel()}${personalNotice}${
     state.news
       .slice(0, page ? undefined : 2)
       .map(
@@ -1966,7 +2052,10 @@ async function act(action, el) {
         },
         "Ingresar",
       );
+    case "push":
+      return togglePush(el);
     case "logout":
+      await stopPush().catch(() => {});
       clearWorkoutDrafts();
       localStorage.removeItem(sessionKey);
       location.reload();
@@ -2067,16 +2156,23 @@ async function act(action, el) {
             { metric, date: d.date, value: +d.value },
           ]),
       );
-    case "point":
+    case "point": {
+      const point = evolutionLogs(metric, workoutLifts()).find(
+        (l) => l.date === id,
+      );
       return toast(
         fmt(id) +
           " · " +
-          person.logs.find((l) => l.date === id && l.metric === metric).value +
+          pretty(point.value) +
           " " +
-          unit(metric),
+          unit(metric) +
+          (point.routine || metrics.slice(0, 3).includes(metric)
+            ? " · " + sourceLabel(point)
+            : ""),
       );
+    }
     case "delLog":
-      if (confirm("¿Eliminar esta medición?"))
+      if (confirm("¿Eliminar esta medición manual?"))
         return save(
           "logs",
           person.logs.filter((l) => l.date !== id || l.metric !== metric),
@@ -2181,10 +2277,7 @@ document.onchange = (e) => {
     planIndex = 0;
     render();
   }
-  if (e.target.id === "liftChoice") {
-    liftChoice = e.target.value;
-    render();
-  }
+
   if (e.target.id === "metric") {
     metric = e.target.value;
     render();
@@ -2240,3 +2333,10 @@ if (!publicDemo) {
   });
 }
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+
+navigator.serviceWorker?.addEventListener("message", (e) => {
+  if (e.data === "mit-news" && key) {
+    if (!modal.open) act("go:4");
+    refresh();
+  }
+});

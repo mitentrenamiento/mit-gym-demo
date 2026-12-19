@@ -1,4 +1,4 @@
-const name = "mit-19";
+const name = "mit-20";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
@@ -30,4 +30,29 @@ self.addEventListener("fetch", (e) => {
         caches.match(e.request, { cacheName: name }),
       ),
     );
+});
+
+self.addEventListener("push", (e) => {
+  e.waitUntil(
+    self.registration.showNotification("MIT Entrenamiento", {
+      body: "Hay un nuevo aviso del gimnasio. Tocá para leerlo.",
+      icon: "./192.png",
+      tag: "mit-avisos",
+    }),
+  );
+});
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(
+    (async () => {
+      const windows = await self.clients.matchAll({ type: "window" });
+      const app = windows.find((w) =>
+        w.url.startsWith(self.registration.scope),
+      );
+      if (app) {
+        await app.focus();
+        app.postMessage("mit-news");
+      } else await self.clients.openWindow("./#avisos");
+    })(),
+  );
 });

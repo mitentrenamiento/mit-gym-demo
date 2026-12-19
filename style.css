@@ -1702,13 +1702,11 @@ html[data-demo] footer {
   scroll-margin-block-start: 80px;
 }
 
-.strength select {
-  width: 100%;
-  max-width: 100%;
-  text-overflow: ellipsis;
+#metric {
+  min-width: 0;
+  flex: 1;
 }
-.liftHead,
-.liftAxis {
+.liftHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1729,56 +1727,6 @@ html[data-demo] footer {
   font-size: 21px;
   margin: 5px 0;
 }
-.liftPlot {
-  position: relative;
-  height: 130px;
-  margin: 0 17px;
-}
-.liftPlot svg {
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-.liftPlot span {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  background: #087799;
-  box-shadow: 0 0 0 2px white;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-.liftPlot b {
-  white-space: nowrap;
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 12px;
-  font-size: 12px;
-  background: white;
-  border-radius: 4px;
-}
-.liftAxis {
-  margin: 7px 0 12px;
-}
-.strength details {
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-  margin-top: 14px;
-}
-.strength summary {
-  cursor: pointer;
-  font-weight: 800;
-}
-@media (max-width: 510px) {
-  .liftPlot span:nth-of-type(even):not(:last-child) b {
-    display: none;
-  }
-  .liftPlot span:nth-of-type(7):not(:last-child) b {
-    display: none;
-  }
-}
-
 .hydration {
   display: flex;
   align-items: center;
