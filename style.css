@@ -1197,9 +1197,59 @@ html[data-demo] footer {
   }
 }
 
-.gymButton {
-  margin: 12px 0 18px;
+.gymPage p {
+  color: #45667a;
+  line-height: 1.55;
 }
+.gymPage > button {
+  width: 100%;
+  margin: 8px 0;
+}
+.gearList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+.gearList > div {
+  background: #f1f6f9;
+  padding: 16px;
+  border-radius: 12px;
+}
+.gearList strong {
+  display: block;
+  margin-bottom: 10px;
+}
+.gearList span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  overflow-wrap: anywhere;
+  margin: 6px 0;
+}
+.gearList svg {
+  width: 16px;
+  color: #217666;
+}
+.gearChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.gearChoices button {
+  padding: 8px;
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .workspace button {
+    flex-direction: column;
+    line-height: 1.25;
+    font-size: clamp(10px, 2.86vw, 13px);
+    padding: 10px 1px;
+    gap: 6px;
+  }
+}
+
 .inventory fieldset {
   border: 0;
   padding: 0;

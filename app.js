@@ -524,6 +524,7 @@ function editRecord(id) {
   );
 }
 function render() {
+  if (page === 6 && !isTrainer()) page = 0;
   const self = state.coach && !managing();
   person = self
     ? state.personal
@@ -537,10 +538,10 @@ function render() {
       : person?.name || "Alumno";
   const switcher =
     state.coach && state.personal && !state.admin
-      ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", self ? "" : "chosen")}</div>`
+      ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", page !== 6 && self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", page === 6 || self ? "" : "chosen")}${btn("gym", "Gimnasio", "building-2", page === 6 ? "chosen" : "")}</div>`
       : "";
   const plans = () =>
-    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${gymButton()}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + date()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + date()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
     `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && state.news.some((n) => !person.read.includes(n.id)) ? '<i class="new"></i>' : ""}${btn(
       "account",
@@ -552,8 +553,8 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main>${cloud && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("login", "Ingresar con clave", "key-round", "primary")}</div>` : ""}${switcher}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
-${!person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
+<main>${cloud && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("login", "Ingresar con clave", "key-round", "primary")}</div>` : ""}${switcher}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+${!person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
   lucide.createIcons();
 }
@@ -622,10 +623,68 @@ function equipmentAvailable(name) {
 }
 const gymCatalog = () =>
   exercises.catalog.filter((x) => equipmentAvailable(x.equipment));
-const gymButton = () =>
-  isTrainer()
-    ? btn("gym", "Configurar gimnasio", "settings", "soft gymButton")
-    : "";
+function gymPage() {
+  if (!isTrainer()) return "";
+  const active = state.equipment ?? inventory;
+  const groups = {
+    ...equipmentGroups,
+    "Otros equipos": active.filter((name) => !inventory.includes(name)),
+  };
+  return `<section class="gymPage"><h2>${icon("dumbbell")} Equipamiento del gimnasio</h2>
+ <p>Esta selección se aplica a todos los alumnos y a tu entrenamiento. Los planes ya asignados se conservan.</p>
+ ${btn("newMachine", "Agregar máquina", "plus", "primary")}
+ ${btn("manageGear", "Configurar equipamiento", "settings", "soft")}
+ <div class="gearList">${
+   Object.entries(groups)
+     .map(([label, names]) => {
+       const included = names.filter((name) => active.includes(name));
+       return included.length
+         ? `<div><strong>${label}</strong>${included.map((name) => `<span>${icon("check")}${esc(name)}</span>`).join("")}</div>`
+         : "";
+     })
+     .join("") || empty("Solo se ofrecen ejercicios con peso corporal.")
+ }</div></section>`;
+}
+function addMachine() {
+  if (!isTrainer()) return;
+  const active = state.equipment ?? inventory;
+  const available = inventory.filter((name) => !active.includes(name));
+  const normalize = (name) =>
+    name
+      .trim()
+      .toLocaleLowerCase("es")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\s+/g, " ");
+  popup(
+    "Agregar máquina",
+    `<p>Se habilitará para todos los alumnos al crear o editar planes.</p>
+ <label>Nombre de la máquina<input name="machine" list="machines" required maxlength="60" placeholder="Ej. Bicicleta fija" autocomplete="off"></label>
+ <datalist id="machines">${available.map((name) => `<option value="${esc(name)}"></option>`).join("")}</datalist>
+ ${available.length ? `<small>También podés activar una máquina del catálogo.</small><div class="gearChoices">${available.map((name) => btn("pickMachine", esc(name), "plus", "soft")).join("")}</div>` : ""}
+ <small>Las máquinas nuevas se usan con ejercicios personalizados.</small>`,
+    async ({ machine }) => {
+      const key = normalize(machine);
+      if (!key || machine.includes(","))
+        throw Error("Ingresá una máquina por vez, sin comas.");
+      if (active.some((name) => normalize(name) === key))
+        throw Error("Esta máquina ya está disponible.");
+      if (
+        [...requirements.keys(), "Otro material"].some(
+          (name) => normalize(name) === key,
+        )
+      )
+        throw Error("Elegí el nombre de una máquina individual.");
+      if (active.length >= 100)
+        throw Error("Se alcanzó el límite de 100 equipos.");
+      await save("equipment", [
+        ...active,
+        available.find((name) => normalize(name) === key) || machine.trim(),
+      ]);
+    },
+    "Agregar al gimnasio",
+  );
+}
 function configureGym() {
   if (!isTrainer()) return;
   const enabled = state.equipment ?? inventory;
@@ -834,6 +893,16 @@ async function act(action, el) {
     n = state.news.find((x) => x.id === id);
   switch (a) {
     case "gym":
+      if (!isTrainer()) return;
+      page = 6;
+      window.scrollTo(0, 0);
+      break;
+    case "newMachine":
+      return addMachine();
+    case "pickMachine":
+      modal.querySelector("[name=machine]").value = el.textContent.trim();
+      return;
+    case "manageGear":
       return configureGym();
     case "allGear":
     case "noGear":
@@ -848,6 +917,7 @@ async function act(action, el) {
     case "close":
       return modal.close();
     case "go":
+      if (+id < 0 || +id >= tabs.length) return;
       page = +id;
       window.scrollTo(0, 0);
       break;
@@ -858,7 +928,7 @@ async function act(action, el) {
           : state.coach
             ? "Entrenador"
             : person.name,
-        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${gymButton()}${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : btn("login", "Ingresar con clave", "key-round", "primary")}`,
+        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : btn("login", "Ingresar con clave", "key-round", "primary")}`,
       );
     case "login":
       if (publicDemo) return;
