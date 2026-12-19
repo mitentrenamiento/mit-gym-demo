@@ -284,7 +284,7 @@ async function request(body = {}, auth = key) {
       modal.close();
       modal.replaceChildren();
       render();
-      toast("Este acceso ya no está activo. Pedí un código al entrenador.");
+      toast("La sesión se cerró. Volvé a ingresar.");
     }
     throw Error("Acceso inactivo. Elegí Recuperar acceso.");
   }
@@ -385,42 +385,93 @@ function confirmBlock(self) {
     self ? "Confirmar desvinculación" : "Confirmar bloqueo",
   );
 }
-function accessPhone(activate = false, phone = "", recovery = false) {
+function accessPhone(mode = "signin", phone = "") {
+  const signup = mode === "signup",
+    pin = mode === "activate" || mode === "recover",
+    legacy = mode === "legacy",
+    login = mode === "signin";
+  const passwordField = (name, label) =>
+    field(
+      label,
+      name,
+      "",
+      "password",
+      'minlength="10" autocomplete="' +
+        (login ? "current-password" : "new-password") +
+        '"',
+    );
   popup(
-    recovery
-      ? "Recuperar acceso"
-      : activate
-        ? "Registrar celular"
-        : "Ingresar con teléfono",
-    phoneInput(phone) +
-      (activate
-        ? `<p>${recovery ? "Si perdiste tu celular, pedile al entrenador que bloquee el acceso anterior. Una vez verificada tu identidad, te dará un código de un solo uso, válido por 30 minutos. Ingresá el número que registró y ese código. Vas a recuperar tu ficha y tu historial." : "Activá solo tu celular personal. Pedile al entrenador tu código de un solo uso. Después vas a completar tu ficha y elegir tu objetivo."}</p>${field(recovery ? "Código de recuperación" : "Código de activación", "pin", "", "text", 'autocomplete="one-time-code" autocapitalize="none"')}`
-        : `<small>Ingresá el mismo número con código de país y área. Si compartís el celular, elegí Desvincular en tu perfil al salir.</small>${btn("recover", "Recuperar acceso", "key-round", "soft")}${btn("activate", "Registrarme", "smartphone", "outline")}`),
+    signup
+      ? "Registrarme"
+      : login
+        ? "Ingresar con celular"
+        : legacy
+          ? "Crear mi clave"
+          : mode === "recover"
+            ? "Recuperar acceso"
+            : "Tengo un código",
+    (signup
+      ? field("Nombre y apellido", "name", "", "text", 'autocomplete="name"')
+      : "") +
+      phoneInput(phone) +
+      "<small>Incluí el código de país y de área.</small>" +
+      (pin
+        ? `<p>Usá el código de un solo uso del entrenador para acceder a tu ficha y definir una nueva clave.</p>${field("Código del entrenador", "pin", "", "text", 'autocomplete="one-time-code" autocapitalize="none"')}`
+        : "") +
+      (legacy
+        ? "<p>Usá esta opción si antes entrabas solo con el número en este dispositivo.</p>"
+        : "") +
+      passwordField(
+        "password",
+        login ? "Clave" : "Elegí una clave de al menos 10 caracteres",
+      ) +
+      (login
+        ? `${btn("recover", "Recuperar acceso", "key-round", "soft")}${btn("signup", "Registrarme", "smartphone", "outline")}${Object.keys(localStorage).some((k) => k.startsWith(sessionKey + ":device:")) ? btn("legacy", "Antes entraba sin clave", "key-round", "outline") : ""}`
+        : passwordField("repeat", "Repetí la clave") +
+          (signup
+            ? btn("activate", "Ya tengo un código", "key-round", "soft")
+            : "")),
     async (d) => {
       const n = phoneDigits(d.phone);
-      const token = activate
-        ? (
-            await request(
-              { action: "activate", data: { phone: n } },
-              d.pin.trim().toLowerCase().replace(/\s/g, ""),
-            )
-          ).session
-        : localStorage.getItem(deviceKey(n));
-      if (!token)
-        throw Error(
-          "Este número no está habilitado en este dispositivo. Elegí «Recuperar acceso» o «Registrarme».",
-        );
-      if (activate) localStorage.setItem(deviceKey(n), token);
-      const result = await request({}, token);
+      if (!login && d.password !== d.repeat)
+        throw Error("Las claves no coinciden.");
+      if (
+        d.password.trim().length < 10 ||
+        new TextEncoder().encode(d.password).length > 72
+      )
+        throw Error("Usá al menos 10 caracteres y hasta 72 bytes.");
+      if (signup && !d.name.trim()) throw Error("Completá tu nombre.");
+      let proof = "";
+      if (pin)
+        proof = (
+          await request(
+            { action: "activate", data: { phone: n } },
+            d.pin.trim().toLowerCase().replace(/\s/g, ""),
+          )
+        ).session;
+      if (pin) localStorage.setItem(deviceKey(n), proof);
+      if (legacy) proof = localStorage.getItem(deviceKey(n));
+      if ((legacy || pin) && !proof)
+        throw Error("Pedí un código de recuperación al entrenador.");
+      const { session } = await request(
+        {
+          action: login || signup ? mode : "set_password",
+          data: { phone: n, password: d.password, name: d.name?.trim() },
+        },
+        proof,
+      );
+      if (!session) throw Error("No se pudo iniciar sesión.");
+      localStorage.removeItem(deviceKey(n));
+      const result = await request({}, session);
       if (result.coach || result.people[0]?.phone !== n)
-        throw Error("Revisá el número o pedí un nuevo código.");
-      enterSession(token, result);
+        throw Error("Revisá el número.");
+      enterSession(session, result);
     },
-    recovery
-      ? "Recuperar mi cuenta"
-      : activate
-        ? "Activar y continuar"
-        : "Ingresar",
+    signup
+      ? "Crear cuenta y completar ficha"
+      : login
+        ? "Ingresar"
+        : "Guardar clave e ingresar",
   );
 }
 function enroll(link = false) {
@@ -1037,6 +1088,7 @@ demo.records ??= metrics.slice(0, 3).flatMap((title, j) =>
     athlete,
     title,
     date: date(-i - j - 1),
+    division: i === 0 ? "Femenino" : "Masculino",
     value: 75 + 35 * j + 12.5 * i,
   })),
 );
@@ -1065,39 +1117,42 @@ const marksFor = (title) =>
 const weight = (v) => `${v.toLocaleString("es-AR")} kg`;
 const when = (d) => d.split("-").reverse().join("/");
 let category = "";
+const divisions = ["Femenino", "Masculino"];
+function divisionLeader(rows, division) {
+  const group = rows.filter((r) => r.division === division),
+    best = group[0]?.value;
+  const names = [
+    ...new Set(group.filter((r) => r.value === best).map((r) => r.athlete)),
+  ];
+  return `<span class="division"><span><small>${division === "Femenino" ? "Mujeres" : "Hombres"} · 1.º</small><b>${best ? esc(names.join(" · ")) : "Sin marca"}</b></span><span class="best">${best ? weight(best) : "—"}</span></span>`;
+}
+function ranking(rows, division, edit) {
+  const marks = rows.filter((r) => (r.division || "") === division);
+  if (!marks.length) return "";
+  let rank = 0;
+  return `<table><caption>${division || "Marcas anteriores · Categoría pendiente"}</caption><thead><tr><th>Puesto</th><th>Atleta</th><th>Marca</th><th>Fecha</th>${edit ? "<th>Editar</th>" : ""}</tr></thead><tbody>${marks
+    .map((r, k) => {
+      if (!k || marks[k - 1].value !== r.value) rank = k + 1;
+      return `<tr><td>${division ? `<b class="rank rank${rank}">${rank}°</b>` : "—"}</td><td>${esc(r.athlete)}</td><td>${weight(r.value)}</td><td>${when(r.date)}</td>${edit ? `<td>${small("record:" + r.id, "pencil", "Editar marca de " + esc(r.athlete))}</td>` : ""}</tr>`;
+    })
+    .join("")}</tbody></table>`;
+}
 function records() {
-  const groups = recordExerciseNames();
-  const edit = isTrainer();
+  const groups = recordExerciseNames(),
+    edit = isTrainer();
   if (!groups.includes(category)) category = "";
   return `<section class="board">${head("Récords del gimnasio", 5)}
- <p>${!key ? "Datos de ejemplo. " : ""}Tocá un ejercicio para ver su clasificación. Solo el entrenador puede modificar las marcas.</p>
+ <p>${!key ? "Datos de ejemplo. " : ""}Tocá un ejercicio para ver ambas clasificaciones. Solo el entrenador puede modificar las marcas.</p>
  ${edit && !state.people.length ? empty("Agregá un alumno desde el panel para publicar la primera marca.") : ""}
  <div class="leaders">${groups
    .map((title, i) => {
      const rows = marksFor(title),
-       top = rows[0],
-       winners = rows.filter((x) => x.value === top.value),
        open = title === category;
-     let rank = 0;
      return `<div class="event ${open ? "expanded" : ""}"><div class="eventHead"><button type="button" class="eventToggle" data-act="event:${i}" aria-expanded="${open}">
- <span class="award ${top ? "gold" : ""}">${icon(top ? "trophy" : "dumbbell")}</span>
- <span class="grow"><strong>${esc(title)}</strong><small>${top ? esc([...new Set(winners.map((x) => x.athlete))].join(" · ")) : "Sin marca"}</small></span>
- <span class="best">${top ? weight(top.value) : "—"}</span>${icon(open ? "chevron-up" : "chevron-down")}</button>
+ <span class="grow"><strong>${icon("trophy")}${esc(title)}</strong>${divisions.map((d) => divisionLeader(rows, d)).join("")}${rows.some((r) => !r.division) ? "<small>Hay marcas sin categoría</small>" : ""}</span>
+ ${icon(open ? "chevron-up" : "chevron-down")}</button>
  ${edit && state.people.length ? small("newMark:" + i, "plus", "Nueva marca de " + esc(title)) : ""}</div>
- ${
-   open
-     ? `<div class="details">${
-         rows.length
-           ? `<table aria-label="Clasificación de ${esc(title)}"><thead><tr><th>Puesto</th><th>Atleta</th><th>Marca</th><th>Fecha</th>${edit ? "<th>Editar</th>" : ""}</tr></thead><tbody>${rows
-               .map((r, k) => {
-                 if (!k || rows[k - 1].value !== r.value) rank = k + 1;
-                 return `<tr><td><b class="rank rank${rank}">${rank}°</b></td><td>${esc(r.athlete)}</td><td>${weight(r.value)}</td><td>${when(r.date)}</td>${edit ? `<td>${small("record:" + r.id, "pencil", "Editar marca de " + esc(r.athlete))}</td>` : ""}</tr>`;
-               })
-               .join("")}</tbody></table>`
-           : empty("Todavía no hay marcas para este ejercicio.")
-       }${edit && state.people.length ? btn("newMark:" + i, "Registrar marca", "plus", "soft") : ""}</div>`
-     : ""
- }</div>`;
+ ${open ? `<div class="details">${rows.length ? [...divisions, ""].map((d) => ranking(rows, d, edit)).join("") : empty("Todavía no hay marcas para este ejercicio.")}${edit && state.people.length ? btn("newMark:" + i, "Registrar marca", "plus", "soft") : ""}</div>` : ""}</div>`;
    })
    .join("")}</div></section>`;
 }
@@ -1111,15 +1166,21 @@ const shortName = (name) =>
 function editRecord(id) {
   if (!isTrainer()) return;
   const r = state.records.find((x) => x.id === id);
-  const title = r?.title || category,
-    best = marksFor(title)[0];
+  const title = r?.title || category;
   const members = [...state.people].sort((a, b) =>
     a.name.localeCompare(b.name, "es"),
   );
   return popup(
     id ? "Editar marca" : "Registrar marca",
-    `<div class="owner"><strong>${esc(title)}</strong>${best ? ` · Récord actual ${weight(best.value)}` : ""}</div>
+    `<div class="owner"><strong>${esc(title)}</strong>${divisions.map((d) => divisionLeader(marksFor(title), d)).join("")}</div>
  <label>Alumno<select id="recordStudent" name="student" ${r && !r.student ? "" : "required"}><option value="">${r && !r.student ? "Conservar marca anterior" : "Elegí un alumno"}</option>${members.map((p) => `<option value="${p.id}" ${p.id === r?.student ? "selected" : ""}>${esc(p.name)}${members.filter((x) => x.name === p.name).length > 1 ? " · " + p.id.slice(-6) : ""}</option>`).join("")}</select></label>` +
+      choices(
+        "Categoría pública",
+        "division",
+        divisions,
+        r?.division,
+        "Elegí una categoría",
+      ) +
       field("Nombre o alias visible para todos", "athlete", r?.athlete) +
       field(
         "Marca en kg",
@@ -1133,6 +1194,7 @@ function editRecord(id) {
         ? remove("records", id)
         : "<small>La marca más alta queda primera. Las anteriores se conservan en la clasificación.</small>"),
     async (d) => {
+      if (!divisions.includes(d.division)) throw Error("Elegí una categoría.");
       const athlete = d.athlete.trim();
       if (!athlete) throw Error("Completá el nombre público.");
       if (
@@ -1145,6 +1207,7 @@ function editRecord(id) {
         {
           id: id || uid(),
           student: d.student || null,
+          division: d.division,
           title,
           athlete,
           value: +d.value,
@@ -1371,7 +1434,7 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("phone", "Ingresar con teléfono", "smartphone", "primary")}${btn("activate", "Registrarme", "user-plus", "soft")}${btn("login", "Ingresar con clave", "key-round", "outline")}</div>` : ""}${switcher || btn("fees", coach ? "Cuotas y membresías" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Cuotas y membresías" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${btn("login", "Acceso con clave de MIT", "key-round", "outline")}</div>` : ""}${switcher || btn("fees", coach ? "Cuotas y membresías" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Cuotas y membresías" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${!person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
   lucide.createIcons();
@@ -2009,25 +2072,22 @@ async function act(action, el) {
           : state.coach
             ? "Entrenador"
             : person.name,
-        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${!state.coach ? btn("profile", "Mi ficha", "clipboard-list", "soft") : ""}${key && !state.coach && person?.phone ? btn("forget", "Desvincular este celular", "smartphone", "outline") : ""}${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : btn("login", "Ingresar con clave", "key-round", "primary")}`,
+        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${!state.coach ? btn("profile", "Mi ficha", "clipboard-list", "soft") : ""}${key && !state.coach && person?.phone ? btn("forget", "Desvincular este celular", "smartphone", "outline") : ""}${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : btn("login", "Acceso con clave de MIT", "key-round", "primary")}`,
       );
     case "phone":
       return accessPhone();
     case "recover":
+    case "signup":
+    case "legacy":
+    case "activate":
       return accessPhone(
-        true,
-        modal.querySelector("[name=phone]")?.value || "",
-        true,
+        a,
+        modal.open ? modal.querySelector("[name=phone]")?.value : "",
       );
     case "accessPanel":
       return accessPanel();
     case "blockAccess":
       return confirmBlock(false);
-    case "activate":
-      return accessPhone(
-        true,
-        modal.open ? modal.querySelector("[name=phone]")?.value : "",
-      );
     case "profile":
       return editProfile();
     case "link":
@@ -2037,7 +2097,7 @@ async function act(action, el) {
     case "login":
       if (publicDemo) return;
       return popup(
-        "Ingresar con clave",
+        "Acceso con clave de MIT",
         field("Clave personal", "key", "", "password"),
         async (d) => {
           state = await request({}, d.key.trim());
@@ -2268,6 +2328,10 @@ document.onchange = (e) => {
   if (e.target.matches(".hoursDay select")) enableTimes(e.target);
   if (e.target.id === "recordStudent") {
     const student = state.people.find((p) => p.id === e.target.value);
+    const sex = student?.profile?.sex;
+    modal.querySelector("[name=division]").value = divisions.includes(sex)
+      ? sex
+      : "";
     if (student)
       modal.querySelector("[name=athlete]").value = shortName(student.name);
   }

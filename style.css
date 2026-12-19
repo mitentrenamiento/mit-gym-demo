@@ -1777,3 +1777,40 @@ html[data-demo] footer {
   flex: none;
   margin: 0;
 }
+
+.division,
+.eventToggle strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.eventToggle strong svg {
+  color: #9c701e;
+  width: 18px;
+}
+.division {
+  margin-top: 8px;
+  padding: 7px 10px;
+  background: #f3f7fa;
+  border-radius: 9px;
+  justify-content: space-between;
+  text-align: left;
+  font-size: 14px;
+}
+.division > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.division small {
+  display: block;
+  font-size: 12px;
+  color: #466479;
+}
+.division .best {
+  color: #054768;
+}
+.board caption {
+  text-align: left;
+  font-weight: 800;
+  padding: 8px 0;
+}
