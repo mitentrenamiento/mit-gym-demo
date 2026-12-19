@@ -1514,17 +1514,38 @@ function sessionDetail(entry) {
 }
 function setFields(m) {
   const unit = doseUnit(m);
+  const instruction = String(m.reps ?? "").trim();
+  // Una cantidad exacta se puede confirmar. Un rango sigue siendo una referencia.
+  const amount =
+    instruction.match(
+      /^(\d{1,5})\s*(?:reps?|repetici[oó]n(?:es)?|s|segs?|segundos?|mins?|minutos?)?\.?$/i,
+    )?.[1] ?? "";
+  const range = instruction.match(/^\d+\s*(?:[-–—]|a)\s*\d+/i)?.[0];
+  const kg = Number(
+    String(m.weight ?? "")
+      .trim()
+      .replace(",", "."),
+  );
+  const weight =
+    m.weight != null &&
+    String(m.weight).trim() !== "" &&
+    Number.isFinite(kg) &&
+    kg >= 0 &&
+    kg <= 9999.999 &&
+    Number.isInteger(+(kg * 1000).toFixed(6))
+      ? kg
+      : "";
   return `<div class="setGrid"><b>Serie</b><b>${unit === "reps" ? "Reps" : unit === "seg" ? "Segundos" : "Minutos"}</b><b>Kg</b><b>Lista</b>
  ${Array.from({ length: Math.min(999, +m.sets) }, (_, j) => {
    const label = esc(m.name) + " · Serie " + (j + 1);
-   return `<span>${j + 1}</span><input aria-label="${label} · ${unit}" type="number" inputmode="numeric" min="0" max="99999" placeholder="—"><input aria-label="${label} · kg" type="number" inputmode="decimal" min="0" max="9999.999" step="0.001" placeholder="—"><input type="checkbox" aria-label="${label} lista">`;
+   return `<span>${j + 1}</span><input aria-label="${label} · ${unit}" type="number" inputmode="numeric" min="0" max="99999" value="${amount}" placeholder="${esc(range || "—")}"><input aria-label="${label} · kg" type="number" inputmode="decimal" min="0" max="9999.999" step="0.001" value="${weight}" placeholder="—"><input type="checkbox" aria-label="${label} lista">`;
  }).join("")}</div>`;
 }
 const restBar = `<div class="restBar">
  <select aria-label="Duración del descanso">${[15, 30, 45, 60, 90, 120, 150, 180, 240, 300].map((n) => `<option value="${n}" ${n === 60 ? "selected" : ""}>${n} s</option>`).join("")}</select>
  <output aria-label="Descanso" aria-live="off"></output>
  <button type="button" class="restToggle"></button><button type="button" class="restReset" aria-label="Reiniciar descanso">↺</button>
- </div><small>Marcá una serie para iniciar el descanso. Las cantidades y el peso son opcionales. El avance queda en este dispositivo hasta completar la rutina.</small>`;
+ </div><small>Ajustá solo lo que cambie hoy. Marcá la serie para iniciar el descanso.</small>`;
 function clearWorkoutDrafts() {
   const owner = state.coach ? state.personal : person;
   if (!owner) return;
@@ -1606,7 +1627,7 @@ function openWorkout(plan) {
     ) {
       inputs.forEach((x, i) => {
         if (x.type === "checkbox") x.checked = d.values[i];
-        else x.value = d.values[i];
+        else if (d.prefilled || d.values[i] !== "") x.value = d.values[i];
       });
       select.value = d.duration;
       end = d.end;
@@ -1620,6 +1641,7 @@ function openWorkout(plan) {
         JSON.stringify({
           day,
           snapshot,
+          prefilled: true,
           values: inputs.map((x) =>
             x.type === "checkbox" ? x.checked : x.value,
           ),
