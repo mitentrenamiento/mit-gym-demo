@@ -1535,7 +1535,7 @@ function openWorkout(plan) {
       if (!left) {
         end = 0;
         persist();
-        bar.setAttribute("role", "status");
+        clock.setAttribute("aria-live", "polite");
       }
     }
     const s = Math.ceil(left / 1000);
@@ -1554,7 +1554,7 @@ function openWorkout(plan) {
   function reset(start) {
     left = +select.value * 1000;
     end = start ? Date.now() + left : 0;
-    bar.removeAttribute("role");
+    clock.setAttribute("aria-live", "off");
     tick();
     persist();
   }

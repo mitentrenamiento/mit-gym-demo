@@ -1653,3 +1653,7 @@ html[data-demo] footer {
 .sessionRecord strong {
   margin-top: 12px;
 }
+
+.workItem input {
+  scroll-margin-block-start: 80px;
+}
