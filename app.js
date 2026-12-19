@@ -483,6 +483,65 @@ function hero() {
     return `<section class="hero"><b>PLAN DE ENTRENAMIENTO</b><h3>Sin plan asignado</h3>${state.coach ? btn("plan", "Crear plan", "plus", "primary") : "Tu entrenador puede asignarte una rutina."}</section>`;
   return `<section class="hero"><b><span></span> ${managing() ? "PLAN ASIGNADO" : "ENTRENAMIENTO DE HOY"}</b><h3>${esc(plan.title)}</h3><div class="meta">${icon("clock")} ${plan.minutes} min <em></em>${icon("dumbbell")} ${plan.items.length} ejercicio${plan.items.length === 1 ? "" : "s"}</div><div class="bottom">${btn("work:" + plan.id, managing() ? "Ver rutina" : person.done.includes(plan.id + date()) ? "Completado" : "Empezar rutina", person.done.includes(plan.id + date()) ? "check" : "play", "primary")}<div>${person.plans.map((p, i) => `<button aria-label="Rutina ${i + 1}" data-act="slide:${i}" class="dot ${plan === p ? "on" : ""}"></button>`).join("")}</div></div></section>`;
 }
+let activityMonth, activityDay;
+function activityCalendar() {
+  const today = date(),
+    current = today.slice(0, 7);
+  const month = activityMonth || current;
+  const first = new Date(month + "-01T12:00");
+  const count = new Date(
+    first.getFullYear(),
+    first.getMonth() + 1,
+    0,
+  ).getDate();
+  const days = new Map();
+  const titles = new Map(person.plans.map((p) => [p.id, p.title]));
+  let total = 0;
+  for (const entry of new Set(person.done)) {
+    if (typeof entry !== "string") continue;
+    const day = entry.slice(-10);
+    if (
+      !day.startsWith(month + "-") ||
+      day > today ||
+      !/^\d{2}$/.test(day.slice(-2)) ||
+      +day.slice(-2) < 1 ||
+      +day.slice(-2) > count
+    )
+      continue;
+    if (!days.has(day)) days.set(day, []);
+    days.get(day).push(titles.get(entry.slice(0, -10)) || "Plan anterior");
+    total++;
+  }
+  const active = days.has(activityDay)
+    ? activityDay
+    : [...days.keys()].sort().at(-1);
+  const cells = Array.from({ length: count }, (_, i) => {
+    const day = date(i, first);
+    const style = i
+      ? ""
+      : ' style="grid-column:' + (((first.getDay() + 6) % 7) + 1) + '"';
+    const now = day === today ? ' aria-current="date"' : "";
+    return days.has(day)
+      ? `<button${style}${now} data-act="activityDay:${day}" aria-pressed="${day === active}" aria-label="${fmt(day)}, rutinas completadas: ${days.get(day).length}">${i + 1}</button>`
+      : `<span${style}${now}>${i + 1}</span>`;
+  });
+  return `<section class="activity"><h2>Entrenamientos completados</h2>
+    <div class="head month">${small("activityMonth:-1", "chevron-left", "Mes anterior")}<strong>${monthLabel(month)}</strong>${month < current ? small("activityMonth:1", "chevron-right", "Mes siguiente") : "<span></span>"}</div>
+    <div class="activityStats"><strong>${days.size} ${days.size === 1 ? "día" : "días"}</strong> · ${total} ${total === 1 ? "rutina" : "rutinas"}</div>
+    <div class="trainingDays">${["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"].map((d) => "<b>" + d + "</b>").join("")}${cells.join("")}</div>
+    <div class="dayDetail" aria-live="polite">${
+      active
+        ? "<strong>" +
+          fmt(active, { weekday: "long", day: "numeric", month: "long" }) +
+          "</strong>" +
+          days
+            .get(active)
+            .map((name) => "<div>" + esc(name) + "</div>")
+            .join("")
+        : "No hay rutinas completadas este mes."
+    }</div>
+  </section>`;
+}
 function chart() {
   const logs = person.logs
     .filter((l) => l.metric === metric)
@@ -510,7 +569,7 @@ function chart() {
 <div class="plot">${[0, 1, 2, 3, 4].map((i) => `<div style="top:${i * 25}%"><span>${+(max - (i * (max - min)) / 4).toFixed(1)}</span></div>`).join("")}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#17698b" stop-opacity=".27"/><stop offset="1" stop-color="#17698b" stop-opacity="0"/></linearGradient></defs><path fill="url(#fade)" d="${path} L${xy.at(-1)[0]} 100 H0Z"/><path d="${path}" fill="none" stroke="#054768" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>${xy.map(([x, y], i) => `<button aria-label="${fmt(points[i].date)} ${vals[i]} ${unit(metric)}" data-act="point:${points[i].date}" style="left:${x}%;top:${y}%"></button>${(i % Math.ceil(vals.length / 5) === 0 && x < 91) || i === vals.length - 1 ? `<label style="left:${x}%">${fmt(points[i].date)}</label>` : ""}`).join("")}</div>`
   }</section>${
     page
-      ? `<section><h2>Historial</h2>${logs
+      ? `${activityCalendar()}<section><h2>Historial</h2>${logs
           .reverse()
           .map(
             (l) =>
@@ -813,14 +872,12 @@ function exampleFees() {
       cents: [2500000, 3000000, 3500000][i],
     }))
     .concat(
-      demo.people
-        .slice(0, 2)
-        .map((p, i) => ({
-          kind: "assign",
-          month,
-          student: p.id,
-          plan: "demo-" + (2 - i),
-        })),
+      demo.people.slice(0, 2).map((p, i) => ({
+        kind: "assign",
+        month,
+        student: p.id,
+        plan: "demo-" + (2 - i),
+      })),
     );
 }
 demo.billing ??= exampleFees();
@@ -1371,7 +1428,15 @@ async function act(action, el) {
       return copyHours();
     case "close":
       return modal.close();
+    case "activityMonth":
+      activityMonth = fees.shift(activityMonth || date().slice(0, 7), +id);
+      activityDay = null;
+      break;
+    case "activityDay":
+      activityDay = id;
+      break;
     case "go":
+      activityDay = activityMonth = null;
       if (+id < 0 || +id >= tabs.length) return;
       page = +id;
       window.scrollTo(0, 0);

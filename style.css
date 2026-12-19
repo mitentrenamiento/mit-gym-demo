@@ -1521,3 +1521,56 @@ html[data-demo] footer {
     flex: 1.38;
   }
 }
+
+.activityStats {
+  text-align: center;
+  color: #17698b;
+  margin: 12px 0;
+}
+.trainingDays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px 2px;
+  max-width: 440px;
+  margin: auto;
+}
+.trainingDays > * {
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: min(100%, 42px);
+  height: 38px;
+  border-radius: 12px;
+  padding: 0;
+}
+.trainingDays b {
+  font-size: 12px;
+  height: 24px;
+  color: #516877;
+}
+.trainingDays button {
+  background: #dceff7;
+  color: var(--brand);
+  font-weight: 800;
+}
+.trainingDays [aria-current] {
+  box-shadow: inset 0 0 0 2px #2383a6;
+}
+.trainingDays [aria-pressed="true"] {
+  background: var(--brand);
+  color: white;
+}
+.dayDetail {
+  margin-top: 16px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+.dayDetail strong {
+  display: block;
+}
+.dayDetail strong::first-letter {
+  text-transform: uppercase;
+}
