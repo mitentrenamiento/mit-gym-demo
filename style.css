@@ -1408,3 +1408,116 @@ html[data-demo] footer {
     flex: auto;
   }
 }
+
+.feeEntry {
+  margin-top: 16px;
+  background: var(--brand);
+  color: white;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin: 16px 0;
+}
+.totals div,
+.feeCard {
+  background: #eaf3f7;
+  padding: 14px;
+  border-radius: 14px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.totals div:first-child {
+  background: var(--brand);
+  color: white;
+}
+.totals b,
+.feeCard > strong {
+  display: block;
+  font-size: clamp(18px, 4vw, 25px);
+  margin-top: 5px;
+}
+.feeCard {
+  margin-top: 16px;
+}
+.feeCard h2,
+.financeForm h2 {
+  margin: 16px 0 8px;
+}
+.feeRow {
+  display: flex;
+  width: 100%;
+  padding: 16px 0;
+  text-align: left;
+  gap: 6px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+.feeRow[hidden] {
+  display: none;
+}
+.feeRow small {
+  font-weight: 500;
+}
+.feeRow strong {
+  font-size: 15px;
+}
+.feeBadge {
+  background: #e8eef3;
+  color: #34526a;
+  font-weight: 800;
+  font-size: 11px;
+  border-radius: 20px;
+  padding: 5px 9px;
+}
+.settled {
+  color: #18654e;
+  background: #d3f2e6;
+}
+.late {
+  color: #9c321b;
+  background: #ffebe5;
+}
+.accounts,
+.financeForm {
+  overflow-wrap: anywhere;
+}
+.financeForm button,
+.financeForm select {
+  width: 100%;
+  margin: 12px 0;
+  font-size: 15px;
+}
+.financeForm summary {
+  font-weight: 800;
+  cursor: pointer;
+}
+.financeForm small,
+.accounts p,
+.financeForm p {
+  line-height: 1.55;
+}
+.mpLink {
+  display: block;
+  padding: 14px;
+  background: var(--brand);
+  border-radius: 12px;
+  color: white;
+  text-decoration: none;
+  margin-top: 12px;
+  text-align: center;
+  font-weight: bold;
+}
+@media (max-width: 600px) {
+  .workspace button {
+    min-width: 0;
+    overflow-wrap: normal;
+    white-space: normal;
+    font-size: clamp(10px, 2.8vw, 12px);
+  }
+  .workspace button:first-child,
+  .workspace button:nth-child(2) {
+    flex: 1.38;
+  }
+}
