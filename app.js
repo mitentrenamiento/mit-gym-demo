@@ -418,7 +418,7 @@ const recordExercises = [
 ];
 const isTrainer = () => state.coach && !state.admin;
 const normalizeTitle = (t) => t.trim().replace(/\s+/g, " ").toLowerCase();
-function exercises() {
+function recordExerciseNames() {
   const names = new Map(recordExercises.map((t) => [normalizeTitle(t), t]));
   for (const r of state.records)
     if (!names.has(normalizeTitle(r.title)))
@@ -433,7 +433,7 @@ const weight = (v) => `${v.toLocaleString("es-AR")} kg`;
 const when = (d) => d.split("-").reverse().join("/");
 let category = "";
 function records() {
-  const groups = exercises();
+  const groups = recordExerciseNames();
   const edit = isTrainer();
   if (!groups.includes(category)) category = "";
   return `<section class="board">${head("Récords del gimnasio", 5)}
@@ -573,6 +573,7 @@ function popup(title, body, submit, saveLabel = "Guardar") {
   };
   lucide.createIcons();
   modal.showModal();
+  modal.scrollTop = 0;
 }
 const field = (label, name, v = "", type = "text", attr = "") =>
   `<label>${label}<input required name="${name}" type="${type}" value="${esc(v)}" maxlength="70" ${attr}></label>`;
@@ -580,8 +581,147 @@ const number = (label, name, v, min = 1) =>
   field(label, name, v, "number", `min="${min}" max="999"`);
 const remove = (act, id) =>
   id ? btn(act + ":" + id, "Eliminar", "trash-2", "danger") : "";
-const move = (m = {}) =>
-  `<div class="move">${field("Ejercicio", "name", m.name)}${number("Series", "sets", m.sets || 3)}${field("Reps o tiempo", "reps", m.reps || "10")}${small("remove", "x", "Quitar ejercicio")}</div>`;
+const choices = (label, name, values, current, placeholder) =>
+  `<label>${label}<select name="${name}">${placeholder ? `<option value="">${placeholder}</option>` : ""}${[...new Set(values)].map((v) => `<option ${v === current ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
+const guideOptions = (entries, selected, placeholder) =>
+  `<option value="">${placeholder}</option>` +
+  entries
+    .map(
+      (x) =>
+        `<option value="${x.id}" ${selected === x.id ? "selected" : ""}>${x.name}</option>`,
+    )
+    .join("");
+function moveFields(m) {
+  const { catalog, match, guide } = exercises,
+    illustration = match(m);
+  const muscle = m.muscle ?? illustration?.muscle ?? "",
+    equipment = m.equipment ?? illustration?.equipment ?? "";
+  const group = catalog.filter((x) => !muscle || x.muscle === muscle);
+  const list = group.filter((x) => !equipment || x.equipment === equipment);
+  const preset =
+    illustration && list.includes(illustration) && m.name === illustration.name;
+  const other = equipment && !catalog.some((x) => x.equipment === equipment);
+  return (
+    choices(
+      "Músculo o grupo muscular",
+      "muscle",
+      [...catalog.map((x) => x.muscle), "Otro"],
+      muscle,
+      "Todos los grupos",
+    ) +
+    choices(
+      "Máquina o material",
+      "equipment",
+      [
+        ...group.map((x) => x.equipment),
+        ...catalog.map((x) => x.equipment),
+        "Otro material",
+      ],
+      other ? "Otro material" : equipment,
+      "Todos los materiales",
+    ) +
+    (other
+      ? field(
+          "¿Qué material?",
+          "material",
+          equipment === "Otro material" ? "" : equipment,
+        )
+      : "") +
+    `<label>Ejercicio<select name="preset">${guideOptions(list, preset ? illustration.id : "", "Personalizado")}</select></label>` +
+    (preset
+      ? ""
+      : field("Nombre del ejercicio", "name", m.name) +
+        `<label>Imagen de referencia<select name="reference">${guideOptions(catalog, illustration?.id, "Automática si coincide el nombre")}</select></label>`) +
+    `<div class="preview">${guide(illustration)}</div>`
+  );
+}
+const move = (
+  m = {},
+) => `<div class="move"><div class="head"><strong>Ejercicio</strong>${small("remove", "x", "Quitar ejercicio")}</div><div class="moveFields">${moveFields(m)}</div>
+<div class="dose">${number("Series", "sets", m.sets || 3)}${field("Reps o tiempo", "reps", m.reps || "10")}<label>Peso (kg)<input name="weight" type="number" min="0" step="any" inputmode="decimal" placeholder="Opcional" value="${esc(m.weight ?? "")}"></label></div></div>`;
+function changeExercise(target) {
+  const box = target.closest(".moveFields");
+  if (!box) return;
+  const value = (name) =>
+    box.querySelector('[name="' + name + '"]')?.value || "";
+  const { catalog, guide } = exercises;
+  if (target.name === "reference") {
+    box.querySelector(".preview").innerHTML = guide(
+      catalog.find((x) => x.id === target.value),
+    );
+    return;
+  }
+  if (!["muscle", "equipment", "preset"].includes(target.name)) return;
+  let muscle = value("muscle"),
+    equipment = target.name === "muscle" ? "" : value("equipment");
+  const entry =
+    target.name !== "preset" &&
+    (value("name").trim() || (target.name === "equipment" && !equipment))
+      ? null
+      : target.name === "preset"
+        ? catalog.find((x) => x.id === target.value)
+        : catalog.find(
+            (x) =>
+              (muscle || equipment) &&
+              (!muscle || x.muscle === muscle) &&
+              (!equipment || equipment === x.equipment),
+          );
+  const custom = {
+    muscle,
+    equipment:
+      value("material") && target.name === "preset"
+        ? value("material")
+        : equipment,
+    name: value("name"),
+    guide: "",
+  };
+  box.innerHTML = moveFields(entry ? { ...entry, guide: entry.id } : custom);
+}
+function readExercise(row) {
+  const value = (name) =>
+    row.querySelector('[name="' + name + '"]')?.value.trim() || "";
+  const preset = exercises.catalog.find((x) => x.id === value("preset"));
+  const name = preset?.name || value("name"),
+    reps = value("reps"),
+    weight = value("weight");
+  if (!name || !reps)
+    throw Error("Completá el nombre y las repeticiones de cada ejercicio.");
+  const muscle = value("muscle"),
+    equipment = value("material") || value("equipment");
+  const matched = preset || exercises.match({ name });
+  const inferred =
+    matched &&
+    (!muscle || muscle === matched.muscle) &&
+    (!equipment || equipment === matched.equipment)
+      ? matched
+      : null;
+  return {
+    name,
+    muscle: muscle || inferred?.muscle || "",
+    equipment: equipment || inferred?.equipment || "",
+    guide: value("reference") || inferred?.id || "",
+    sets: +value("sets"),
+    reps,
+    ...(weight ? { weight: +weight } : {}),
+  };
+}
+function workoutItem(m, i, done) {
+  const illustration = exercises.match(m);
+  const tags = [
+    m.muscle || illustration?.muscle,
+    m.equipment || illustration?.equipment,
+  ]
+    .filter(Boolean)
+    .map(esc);
+  const reps = /^\d+([–-]\d+)?$/.test(m.reps) ? m.reps + " reps" : m.reps;
+  const weight =
+    m.weight != null && m.weight !== ""
+      ? `<b>${esc(String(m.weight).replace(".", ","))} kg</b>`
+      : "";
+  return `<div class="workItem"><label><span class="count">${i + 1}</span><strong>${esc(m.name)}</strong>${managing() ? "" : `<input type="checkbox" required aria-label="Completar ${esc(m.name)}" ${done ? "checked" : ""}>`}</label>
+ ${tags.length ? `<small>${tags.join(" · ")}</small>` : ""}<div class="prescription"><b>${+m.sets} ${+m.sets === 1 ? "serie" : "series"} × ${esc(reps)}</b>${weight}</div>
+ ${exercises.guide(illustration)}${illustration && illustration.name !== m.name ? `<small>Referencia · ${illustration.name}</small>` : ""}</div>`;
+}
 function update(collection, item, id) {
   return save(
     collection,
@@ -684,11 +824,7 @@ async function act(action, el) {
           btn("more", "Agregar ejercicio", "plus", "soft") +
           remove("plans", id),
         async (d, f) => {
-          const items = [...f.querySelectorAll(".move")].map((r) =>
-            Object.fromEntries(
-              [...r.querySelectorAll("input")].map((x) => [x.name, x.value]),
-            ),
-          );
+          const items = Array.from(f.querySelectorAll(".move"), readExercise);
           if (!items.length) throw Error("Agregá un ejercicio.");
           await update(
             "plans",
@@ -701,18 +837,14 @@ async function act(action, el) {
       return el.closest(".move").remove();
     case "more":
       $("#moves").insertAdjacentHTML("beforeend", move());
+      $("#moves").lastElementChild.scrollIntoView({ block: "start" });
       lucide.createIcons();
       return;
     case "work": {
       const done = person.done.includes(id + date());
       return popup(
         p.title,
-        p.items
-          .map(
-            (m, i) =>
-              `<label class="row">${managing() ? i + 1 : `<input type="checkbox" required ${done ? "checked" : ""}>`}<div><strong>${esc(m.name)}</strong><small>${+m.sets} series × ${esc(m.reps)}</small></div></label>`,
-          )
-          .join("") +
+        p.items.map((m, i) => workoutItem(m, i, done)).join("") +
           (state.coach
             ? btn("plan:" + id, "Editar plan", "pencil", "soft")
             : ""),
@@ -784,12 +916,12 @@ async function act(action, el) {
         },
       );
     case "event":
-      const title = exercises()[+id];
+      const title = recordExerciseNames()[+id];
       category = title === category ? "" : title;
       break;
     case "newMark":
       if (!isTrainer()) return;
-      category = exercises()[+id];
+      category = recordExerciseNames()[+id];
       render();
       return editRecord();
     case "record":
@@ -828,6 +960,7 @@ document.onclick = (e) => {
   if (b) act(b.dataset.act, b).catch((err) => toast(err.message));
 };
 document.onchange = (e) => {
+  changeExercise(e.target);
   if (e.target.matches(".hoursDay select")) enableTimes(e.target);
   if (e.target.id === "recordStudent") {
     const student = state.people.find((p) => p.id === e.target.value);

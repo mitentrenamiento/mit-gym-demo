@@ -1,4 +1,4 @@
-const name = "mit-7";
+const name = "mit-8";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
@@ -7,6 +7,7 @@ self.addEventListener("install", (e) =>
         c.addAll([
           "./",
           "./app.js",
+          "./exercises.js",
           "./style.css",
           "./gym.jpg",
           "./mit.jpg",

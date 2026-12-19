@@ -513,16 +513,152 @@ input[type="checkbox"] {
   height: 20px;
   accent-color: #0b5778;
 }
+.move,
+.workItem {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  margin: 14px 0;
+  padding: 12px;
+  background: white;
+  color: var(--brand);
+  overflow-wrap: anywhere;
+}
+#moves {
+  counter-reset: exercise;
+}
 .move {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1.35fr auto;
-  align-items: end;
-  gap: 6px;
-  font-size: 12px;
+  counter-increment: exercise;
+  font-size: 13px;
+}
+.move .head {
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+.move .head strong:after {
+  content: " " counter(exercise);
 }
 .move label {
+  display: block;
   min-width: 0;
-  margin: 6px 0;
+  margin: 10px 0 0;
+  font-weight: 700;
+}
+.move select,
+.move input {
+  display: block;
+  font-size: 16px;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 6px;
+  margin-top: 5px;
+  font-weight: 500;
+  color: var(--brand);
+}
+.dose {
+  display: grid;
+  grid-template-columns: 0.7fr 1.3fr 1fr;
+  gap: 7px;
+  align-items: end;
+}
+.dose input::placeholder {
+  font-size: 12px;
+}
+.technique {
+  display: flex;
+  justify-content: center;
+  background: #eef6f9;
+  border-radius: 12px;
+  padding: 8px 0;
+  margin-top: 12px;
+}
+.technique > div {
+  width: 50%;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #37617a;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.technique > div + div {
+  border-left: 1px solid #cfdee6;
+}
+.technique svg {
+  display: block;
+  width: 100%;
+  max-width: 190px;
+  height: auto;
+  margin: 0 auto 4px;
+}
+.preview svg {
+  max-width: 119px;
+}
+.workItem label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+.workItem .count {
+  display: grid;
+  place-items: center;
+  color: white;
+  background: var(--brand);
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  font-size: 13px;
+  flex: none;
+}
+.workItem input[type="checkbox"] {
+  flex: none;
+  margin: 0 0 0 auto;
+  width: 23px;
+  height: 23px;
+}
+.workItem small {
+  font-size: 13px;
+  margin-top: 8px;
+  color: #45667a;
+}
+.prescription {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.prescription b {
+  font-size: 13px;
+  background: #dcedf4;
+  color: #084562;
+  padding: 5px 9px;
+  border-radius: 8px;
+}
+.prescription b + b {
+  background: var(--brand);
+  color: white;
+}
+.workItem:has(:checked) {
+  border-color: #298878;
+  background: #f7fffc;
+}
+.workItem:has(:checked) .count {
+  background: #217666;
+}
+@media (max-width: 380px) {
+  .move,
+  .workItem {
+    padding: 9px;
+  }
+  .move label {
+    font-size: 12px;
+  }
+  .dose {
+    gap: 4px;
+  }
 }
 .danger,
 .error {
