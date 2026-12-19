@@ -808,3 +808,56 @@ html[data-demo] footer {
   font-size: 13px;
   padding: 10px 14px;
 }
+.workspace {
+  margin: 22px 0 0;
+  display: flex;
+  gap: 4px;
+  background: #e8e8e5;
+  border-radius: 14px;
+  width: fit-content;
+  padding: 4px;
+  max-width: 100%;
+}
+.workspace button {
+  padding: 11px 18px;
+  color: #505153;
+}
+.workspace .chosen {
+  background: #1c1d1e;
+  color: white;
+  box-shadow: 0 2px 5px #0002;
+}
+.workspace .chosen svg {
+  color: #ff773b;
+}
+.workspace + .welcome {
+  margin-top: 20px;
+}
+.owner {
+  background: #fff0e9;
+  color: #93370f;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-weight: 700;
+}
+@media (max-width: 560px) {
+  .workspace {
+    width: 100%;
+    margin-top: 16px;
+  }
+  .workspace button {
+    padding: 12px 2px;
+    font-size: clamp(11px, 3vw, 13px);
+    gap: 5px;
+    flex: 1;
+  }
+  .workspace svg {
+    width: 16px;
+  }
+  .workspace + .welcome {
+    margin-top: 15px;
+  }
+  .workspace + .welcome .actions select {
+    max-width: 46vw;
+  }
+}

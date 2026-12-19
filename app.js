@@ -101,6 +101,17 @@ let key = publicDemo ? "" : localStorage.getItem(sessionKey) || "",
   day = date(),
   metric = metrics[0],
   planIndex = 0;
+demo.personal ??= {
+  id: "demo-coach",
+  name: "Entrenador",
+  plans: [],
+  logs: [],
+  done: [],
+  read: [],
+};
+let studentPanel = false;
+const managing = () =>
+  state.admin || (state.coach && (studentPanel || !state.personal));
 const icon = (name) => `<i data-lucide="${name}"></i>`;
 const btn = (act, label, ic = "", cls = "") =>
   `<button type="button" class="${cls}" data-act="${act}">${ic ? icon(ic) : ""}${label}</button>`;
@@ -177,7 +188,11 @@ async function save(action, data) {
     else person[action] = data;
     localStorage.demoMIT = JSON.stringify(state);
   }
-  if (action === "add") selected = state.people.at(-1).id;
+  if (action === "add") {
+    selected = state.people.at(-1).id;
+    planIndex = 0;
+    if (studentPanel) page = 1;
+  }
   modal.close();
   render();
   toast("Cambios guardados");
@@ -191,7 +206,7 @@ function hero() {
   const plan = person.plans[planIndex] || person.plans[0];
   if (!plan)
     return `<section class="hero"><b>PLAN DE ENTRENAMIENTO</b><h3>Sin plan asignado</h3>${state.coach ? btn("plan", "Crear plan", "plus", "primary") : "Tu entrenador puede asignarte una rutina."}</section>`;
-  return `<section class="hero"><b><span></span> ${state.coach ? "PLAN ASIGNADO" : "ENTRENAMIENTO DE HOY"}</b><h3>${esc(plan.title)}</h3><div class="meta">${icon("clock")} ${plan.minutes} min <em></em>${icon("dumbbell")} ${plan.items.length} ejercicios</div><div class="bottom">${btn("work:" + plan.id, state.coach ? "Ver rutina" : person.done.includes(plan.id + date()) ? "Completado" : "Empezar rutina", person.done.includes(plan.id + date()) ? "check" : "play", "primary")}<div>${person.plans.map((p, i) => `<button aria-label="Rutina ${i + 1}" data-act="slide:${i}" class="dot ${plan === p ? "on" : ""}"></button>`).join("")}</div></div></section>`;
+  return `<section class="hero"><b><span></span> ${managing() ? "PLAN ASIGNADO" : "ENTRENAMIENTO DE HOY"}</b><h3>${esc(plan.title)}</h3><div class="meta">${icon("clock")} ${plan.minutes} min <em></em>${icon("dumbbell")} ${plan.items.length} ejercicio${plan.items.length === 1 ? "" : "s"}</div><div class="bottom">${btn("work:" + plan.id, managing() ? "Ver rutina" : person.done.includes(plan.id + date()) ? "Completado" : "Empezar rutina", person.done.includes(plan.id + date()) ? "check" : "play", "primary")}<div>${person.plans.map((p, i) => `<button aria-label="Rutina ${i + 1}" data-act="slide:${i}" class="dot ${plan === p ? "on" : ""}"></button>`).join("")}</div></div></section>`;
 }
 function chart() {
   const logs = person.logs
@@ -213,7 +228,7 @@ function chart() {
         : `M${x} ${y}`,
     )
     .join(" ");
-  return `<section>${head(state.coach ? "Evolución" : "Mi evolución", 2, page ? "" : "Ver detalle")}<div class="head"><select id="metric" aria-label="Indicador">${metrics.map((m) => `<option ${m === metric ? "selected" : ""}>${m}</option>`).join("")}</select>${btn("log", "Registrar", "plus", "soft")}</div>${
+  return `<section>${head(managing() ? "Evolución" : "Mi evolución", 2, page ? "" : "Ver detalle")}<div class="head"><select id="metric" aria-label="Indicador">${metrics.map((m) => `<option ${m === metric ? "selected" : ""}>${m}</option>`).join("")}</select>${btn("log", "Registrar", "plus", "soft")}</div>${
     !vals.length
       ? empty("Registrá una medición para comenzar.")
       : `<div class="score">${vals.at(-1)} <small>kg</small> ${vals.length > 1 ? `<b>${diff >= 0 ? "+" : ""}${+diff.toFixed(2)} kg</b>` : ""}</div>
@@ -254,10 +269,10 @@ function schedule() {
       .sort((a, b) => a.time.localeCompare(b.time))
       .map(
         (c) =>
-          `<div class="row"><strong>${c.time}</strong><div class="grow line"><strong>${esc(c.title)}</strong><small>${esc(c.room)} · ${c.limit - c.users.length} lugares</small></div>${state.coach ? small("class:" + c.id, "pencil", "Editar clase") : started(c) ? "<small>Iniciada</small>" : btn("reserve:" + c.id, c.users.includes(person.id) ? "Reservado" : c.users.length >= c.limit ? "Completo" : "Reservar", "", c.users.includes(person.id) ? "soft" : "outline")}</div>`,
+          `<div class="row"><strong>${c.time}</strong><div class="grow line"><strong>${esc(c.title)}</strong><small>${esc(c.room)} · ${c.limit - c.users.length} lugares</small></div>${managing() ? small("class:" + c.id, "pencil", "Editar clase") : started(c) ? "<small>Iniciada</small>" : btn("reserve:" + c.id, c.users.includes(person.id) ? "Reservado" : c.users.length >= c.limit ? "Completo" : "Reservar", "", c.users.includes(person.id) ? "soft" : "outline")}</div>`,
       )
       .join("") || empty("Sin clases para este día.")
-  }${state.coach ? btn("class", "Agregar clase", "plus", "soft") : ""}</section>`;
+  }${managing() ? btn("class", "Agregar clase", "plus", "soft") : ""}</section>`;
 }
 function notices() {
   return `<section>${head("Avisos", 4, page ? "" : "Ver todos")}${
@@ -268,7 +283,7 @@ function notices() {
           `<div class="row"><div class="badge">${icon(i % 2 ? "trophy" : "calendar-clock")}</div><button class="grow notice" data-act="notice:${n.id}"><strong>${esc(n.title)} ${person && !person.read.includes(n.id) ? '<i class="new"></i>' : ""}</strong><small>${esc(n.body)}</small><small>${n.date === date() ? "Hoy" : fmt(n.date)}</small></button>${small("notice:" + n.id, "chevron-right", "Abrir aviso")}</div>`,
       )
       .join("") || empty("Sin avisos.")
-  }${state.coach ? btn("notice", "Publicar aviso", "plus", "soft") : ""}</section>`;
+  }${managing() ? btn("notice", "Publicar aviso", "plus", "soft") : ""}</section>`;
 }
 demo.records ??= metrics.slice(0, 3).flatMap((title, j) =>
   ["Sofía R.", "Franco D.", "Mateo G."].map((athlete, i) => ({
@@ -349,16 +364,23 @@ function editRecord(id) {
   );
 }
 function render() {
-  person = state.people.find((p) => p.id === selected) || state.people[0];
-  selected = person?.id;
+  const self = state.coach && !managing();
+  person = self
+    ? state.personal
+    : state.people.find((p) => p.id === selected) || state.people[0];
+  if (!self) selected = person?.id;
   const coach = state.coach;
   let name = state.admin
     ? "Administrador"
     : coach
       ? "Entrenador"
       : person?.name || "Alumno";
+  const switcher =
+    state.coach && state.personal && !state.admin
+      ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", self ? "" : "chosen")}</div>`
+      : "";
   const plans = () =>
-    `<section>${head("Planes de entrenamiento", 1)}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicios</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + date()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
     `<header><div><button class="brand" data-act="go:0"><img src="192.png">MIT <span>GYM</span></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && state.news.some((n) => !person.read.includes(n.id)) ? '<i class="new"></i>' : ""}${btn(
       "account",
@@ -370,7 +392,7 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main>${cloud && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("login", "Ingresar con clave", "key-round", "primary")}</div>` : ""}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page ? tabs[page] : state.admin ? "Panel del administrador" : coach ? "Panel del entrenador" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(coach && page !== 5) || !key ? `<div class="actions">${coach && page !== 5 ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+<main>${cloud && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("login", "Ingresar con clave", "key-round", "primary")}</div>` : ""}${switcher}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page !== 5) || !key ? `<div class="actions">${managing() && page !== 5 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${!person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
   lucide.createIcons();
@@ -437,6 +459,8 @@ async function act(action, el) {
         field("Clave personal", "key", "", "password"),
         async (d) => {
           state = await request({}, d.key.trim());
+          studentPanel = false;
+          planIndex = 0;
           key = d.key.trim();
           localStorage.setItem(sessionKey, key);
           page = 0;
@@ -450,7 +474,19 @@ async function act(action, el) {
       localStorage.removeItem(sessionKey);
       location.reload();
       return;
+    case "mode":
+      if (!state.coach || !state.personal || state.admin) return;
+      studentPanel = id === "students";
+      page = studentPanel ? 1 : 0;
+      planIndex = 0;
+      metric = metrics[0];
+      window.scrollTo(0, 0);
+      break;
     case "switch":
+      studentPanel = false;
+      selected = null;
+      page = 0;
+      planIndex = 0;
       state.coach = !state.coach;
       localStorage.demoMIT = JSON.stringify(state);
       break;
@@ -477,7 +513,8 @@ async function act(action, el) {
     case "plan":
       return popup(
         "Plan de entrenamiento",
-        field("Nombre del plan", "title", p?.title) +
+        `<p class="owner">${managing() ? "Alumno · " + esc(person.name) : "Mi entrenamiento"}</p>` +
+          field("Nombre del plan", "title", p?.title) +
           number("Duración en minutos", "minutes", p?.minutes || 60) +
           `<div id="moves">${(p?.items || [{}]).map(move).join("")}</div>` +
           btn("more", "Agregar ejercicio", "plus", "soft") +
@@ -509,13 +546,13 @@ async function act(action, el) {
         p.items
           .map(
             (m, i) =>
-              `<label class="row">${state.coach ? i + 1 : `<input type="checkbox" required ${done ? "checked" : ""}>`}<div><strong>${esc(m.name)}</strong><small>${+m.sets} series × ${esc(m.reps)}</small></div></label>`,
+              `<label class="row">${managing() ? i + 1 : `<input type="checkbox" required ${done ? "checked" : ""}>`}<div><strong>${esc(m.name)}</strong><small>${+m.sets} series × ${esc(m.reps)}</small></div></label>`,
           )
           .join("") +
           (state.coach
             ? btn("plan:" + id, "Editar plan", "pencil", "soft")
             : ""),
-        state.coach
+        managing()
           ? null
           : () =>
               save(
@@ -570,7 +607,7 @@ async function act(action, el) {
           field("Hora", "time", c?.time, "time") +
           number("Cupos", "limit", c?.limit || 12, c?.users.length || 1) +
           (c
-            ? `<p>Reservas · ${c.users.map((x) => esc(state.people.find((u) => u.id === x)?.name)).join(", ") || "Sin reservas"}</p>`
+            ? `<p>Reservas · ${c.users.map((x) => esc(state.people.find((u) => u.id === x)?.name || "Entrenador")).join(", ") || "Sin reservas"}</p>`
             : "") +
           remove("classes", id),
         (d) => {
@@ -585,7 +622,7 @@ async function act(action, el) {
     case "record":
       return editRecord(id);
     case "notice":
-      if (!state.coach) {
+      if (!managing()) {
         if (!person.read.includes(id)) await save("read", [...person.read, id]);
         return popup(
           n.title,
