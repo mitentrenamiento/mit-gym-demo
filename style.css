@@ -1815,3 +1815,17 @@ html[data-demo] footer {
   display: grid;
   place-items: center;
 }
+
+.accessPanel button {
+  width: 100%;
+  margin-top: 12px;
+}
+.verifyOwner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.verifyOwner input {
+  flex: none;
+  margin: 0;
+}

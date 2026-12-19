@@ -269,6 +269,25 @@ async function request(body = {}, auth = key) {
         body: JSON.stringify(body),
       });
   const result = await r.json();
+  if (auth && (result.error || result.message) === "Clave de acceso inválida") {
+    removeAccess(auth);
+    if (key === auth) {
+      clearWorkoutDrafts();
+      key = "";
+      liftChoice = undefined;
+      metric = metrics[0];
+      planIndex = 0;
+      state = demo;
+      page = 0;
+      selected = null;
+      studentPanel = false;
+      modal.close();
+      modal.replaceChildren();
+      render();
+      toast("Este acceso ya no está activo. Pedí un código al entrenador.");
+    }
+    throw Error("Acceso inactivo. Elegí Recuperar acceso.");
+  }
   if (cloud && !r.ok)
     throw Error(
       result.code === "P0001"
@@ -312,13 +331,70 @@ function enterSession(token, result) {
   render();
   if (!state.coach && person?.phone && !person.profile) editProfile();
 }
-function accessPhone(activate = false, phone = "") {
+function removeAccess(token) {
+  if (!token) return;
+  for (const name of Object.keys(localStorage)) {
+    if (
+      (name === sessionKey || name.startsWith(sessionKey + ":device:")) &&
+      localStorage.getItem(name) === token
+    )
+      localStorage.removeItem(name);
+  }
+}
+function accessPanel() {
+  if (!key || !isTrainer() || !managing() || !person) return;
+  const blocked = person.accessStatus === "Bloqueado";
   popup(
-    activate ? "Registrar celular" : "Ingresar con teléfono",
+    "Acceso del alumno",
+    `<div class="accessPanel"><strong>${esc(person.name)}</strong><small>${person.phone ? "+" + esc(person.phone) : "Sin teléfono vinculado"} · ${esc(person.accessStatus || "")}</small>
+ <p>Si perdió el celular, bloqueá el acceso. La ficha, las rutinas y los pagos se conservan.</p>
+ ${btn("link", person.phone ? "Generar código de recuperación" : "Habilitar celular", "smartphone", "soft")}
+ ${blocked ? "" : btn("blockAccess", "Bloquear acceso", "lock", "danger")}</div>`,
+  );
+}
+function confirmBlock(self) {
+  if (
+    !key ||
+    !person ||
+    (self ? state.coach || !person.phone : !isTrainer() || !managing())
+  )
+    return;
+  const id = person.id;
+  popup(
+    self ? "Desvincular este celular" : "Bloquear acceso",
+    `<p>${self ? "Para volver a entrar, vas a necesitar un código nuevo de tu entrenador." : "Se cerrará el acceso de " + esc(person.name) + " y se anularán los códigos pendientes."}</p>
+ <p>Se conservan los datos guardados. Los avances sin terminar de este dispositivo pueden perderse.</p>${btn("close", "Cancelar", "", "outline")}`,
+    async () => {
+      if (!self) {
+        await save("revoke_device", []);
+        toast("Acceso bloqueado");
+        return;
+      }
+      const result = await request({
+        action: "revoke_device",
+        rev: state.rev,
+        id,
+        data: [],
+      });
+      if (!result.revoked) throw Error("No se pudo desvincular el celular.");
+      clearWorkoutDrafts();
+      removeAccess(key);
+      location.reload();
+    },
+    self ? "Confirmar desvinculación" : "Confirmar bloqueo",
+  );
+}
+function accessPhone(activate = false, phone = "", recovery = false) {
+  popup(
+    recovery
+      ? "Recuperar acceso"
+      : activate
+        ? "Registrar celular"
+        : "Ingresar con teléfono",
     phoneInput(phone) +
       (activate
-        ? `<p>Activá solo tu celular personal. Pedile al entrenador tu código de un solo uso. Después vas a completar tu ficha y elegir tu objetivo.</p>${field("Código de activación", "pin", "", "text", 'autocomplete="one-time-code" autocapitalize="none"')}`
-        : `<small>Ingresá el mismo número con código de país y área. Si compartís el celular, elegí Desvincular en tu perfil al salir.</small>${btn("activate", "Soy nuevo o cambié de celular", "smartphone", "soft")}`),
+        ? `<p>${recovery ? "Si perdiste tu celular, pedile al entrenador que bloquee el acceso anterior. Una vez verificada tu identidad, te dará un código de un solo uso, válido por 30 minutos. Ingresá el número que registró y ese código. Vas a recuperar tu ficha y tu historial." : "Activá solo tu celular personal. Pedile al entrenador tu código de un solo uso. Después vas a completar tu ficha y elegir tu objetivo."}</p>${field(recovery ? "Código de recuperación" : "Código de activación", "pin", "", "text", 'autocomplete="one-time-code" autocapitalize="none"')}`
+        : `<small>Ingresá el mismo número con código de país y área. Si compartís el celular, elegí Desvincular en tu perfil al salir.</small>${btn("recover", "Recuperar acceso", "key-round", "soft")}${btn("activate", "Registrarme", "smartphone", "outline")}`),
     async (d) => {
       const n = phoneDigits(d.phone);
       const token = activate
@@ -331,7 +407,7 @@ function accessPhone(activate = false, phone = "") {
         : localStorage.getItem(deviceKey(n));
       if (!token)
         throw Error(
-          "Este número no está habilitado en este dispositivo. Elegí «Soy nuevo o cambié de celular».",
+          "Este número no está habilitado en este dispositivo. Elegí «Recuperar acceso» o «Registrarme».",
         );
       if (activate) localStorage.setItem(deviceKey(n), token);
       const result = await request({}, token);
@@ -339,18 +415,22 @@ function accessPhone(activate = false, phone = "") {
         throw Error("Revisá el número o pedí un nuevo código.");
       enterSession(token, result);
     },
-    activate ? "Activar y continuar" : "Ingresar",
+    recovery
+      ? "Recuperar mi cuenta"
+      : activate
+        ? "Activar y continuar"
+        : "Ingresar",
   );
 }
 function enroll(link = false) {
   if (!isTrainer()) return;
   popup(
-    link ? "Habilitar celular" : "Registrar alumno",
+    link ? "Generar código" : "Registrar alumno",
     (link
       ? `<strong>${esc(person.name)}</strong>`
       : field("Nombre y apellido", "name")) +
       phoneInput(link ? person.phone : "") +
-      `<small>Usá el código de país y de área. El código de activación vence en 24 horas.</small>${link ? "<p>Al generar el código, el acceso anterior de este alumno dejará de funcionar.</p>" : ""}`,
+      `<small>Usá el código de país y de área. El código vence en ${link ? "30 minutos" : "24 horas"}.</small>${link ? "<p>Al generar el código, el acceso anterior del alumno dejará de funcionar.</p><label class='verifyOwner'><input type='checkbox' required>Verifiqué su identidad y el número de teléfono.</label>" : ""}`,
     (d) => {
       if (!link && !d.name.trim()) throw Error("Ingresá el nombre.");
       return save(link ? "link" : "enroll", {
@@ -512,8 +592,8 @@ async function save(action, data) {
     const pin = state.invite;
     delete state.invite;
     return popup(
-      "Activar celular",
-      `<p>Compartí este código solo con ${esc(data.name)} después de comprobar su identidad. Vence en 24 horas y se usa una sola vez.</p><textarea readonly>${esc(pin)}</textarea><small>En el celular del alumno elegí Registrarme e ingresá el teléfono y el código.</small>`,
+      action === "link" ? "Recuperar acceso" : "Activar celular",
+      `<p>Compartí este código solo con ${esc(data.name)} después de comprobar su identidad. Vence en ${action === "link" ? "30 minutos" : "24 horas"} y se usa una sola vez.</p><textarea readonly>${esc(pin)}</textarea><small>En el celular del alumno elegí ${action === "link" ? "Ingresar con teléfono → Recuperar acceso" : "Registrarme"} e ingresá el teléfono y el código.</small>`,
     );
   }
   if (state.invite)
@@ -1193,7 +1273,7 @@ function render() {
       ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", page < 6 && self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", page >= 6 || self ? "" : "chosen")}${btn("gym", "Gimnasio", "building-2", page === 6 ? "chosen" : "")}${btn("fees", "Cuotas", "wallet", page === 7 ? "chosen" : "")}</div>`
       : "";
   const plans = () =>
-    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("link", person.phone ? "Nuevo código" : "Habilitar celular", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
     `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && (feeReminder()?.unread || state.news.some((n) => !person.read.includes(n.id))) ? '<i class="new"></i>' : ""}${btn(
       "account",
@@ -1219,7 +1299,8 @@ function popup(title, body, submit, saveLabel = "Guardar") {
     try {
       await submit(Object.fromEntries(new FormData(e.target)), e.target);
     } catch (err) {
-      $(".error").textContent = err.message;
+      const message = e.target.querySelector(".error");
+      if (message) message.textContent = err.message;
     } finally {
       e.submitter.disabled = false;
     }
@@ -1846,6 +1927,16 @@ async function act(action, el) {
       );
     case "phone":
       return accessPhone();
+    case "recover":
+      return accessPhone(
+        true,
+        modal.querySelector("[name=phone]")?.value || "",
+        true,
+      );
+    case "accessPanel":
+      return accessPanel();
+    case "blockAccess":
+      return confirmBlock(false);
     case "activate":
       return accessPhone(
         true,
@@ -1856,11 +1947,7 @@ async function act(action, el) {
     case "link":
       return enroll(true);
     case "forget":
-      clearWorkoutDrafts();
-      if (person?.phone) localStorage.removeItem(deviceKey(person.phone));
-      localStorage.removeItem(sessionKey);
-      location.reload();
-      return;
+      return confirmBlock(true);
     case "login":
       if (publicDemo) return;
       return popup(
@@ -2104,23 +2191,38 @@ document.onchange = (e) => {
   }
 };
 async function refresh() {
-  if (!key || modal.open) return;
+  if (!key) return;
+  const token = key;
   try {
+    if (modal.open) {
+      await request({ action: "check_session" });
+      return;
+    }
     let next = await request();
-    if ((state.rev === undefined || next.rev > state.rev) && !modal.open) {
+    if (token !== key) return;
+    const changedAccess =
+      isTrainer() &&
+      next.rev === state.rev &&
+      next.people.some(
+        (p, i) => p.accessStatus !== state.people[i]?.accessStatus,
+      );
+    if (
+      (state.rev === undefined || next.rev > state.rev || changedAccess) &&
+      !modal.open
+    ) {
       if (state === demo && !next.coach) chooseMetric(next.people[0]);
       state = next;
       render();
     }
   } catch (e) {
+    if (token !== key) return;
     toast("No se pudo actualizar. " + e.message);
-    if (state === demo || e.message === "Clave de acceso inválida") {
+    if (state === demo) {
       state = demo;
       page = 0;
       studentPanel = false;
       selected = null;
-      if (e.message === "Clave de acceso inválida")
-        localStorage.removeItem(sessionKey);
+
       key = "";
       render();
     }
@@ -2128,5 +2230,13 @@ async function refresh() {
 }
 if (key) refresh();
 else render();
-if (!publicDemo) setInterval(refresh, 20000);
+if (!publicDemo) {
+  setInterval(refresh, 20000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refresh();
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key === sessionKey && key && e.newValue !== key) location.reload();
+  });
+}
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
