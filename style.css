@@ -641,11 +641,11 @@ input[type="checkbox"] {
   background: var(--brand);
   color: white;
 }
-.workItem:has(:checked) {
+.workItem:has(label :checked) {
   border-color: #298878;
   background: #f7fffc;
 }
-.workItem:has(:checked) .count {
+.workItem:has(label :checked) .count {
   background: #217666;
 }
 @media (max-width: 380px) {
@@ -1573,4 +1573,83 @@ html[data-demo] footer {
 }
 .dayDetail strong::first-letter {
   text-transform: uppercase;
+}
+
+.restBar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--brand);
+  color: white;
+  padding: 8px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  box-shadow: 0 3px 10px #032f4620;
+}
+.restBar select,
+.restBar button {
+  background: #ffffff21;
+  color: white;
+  border: 0;
+  font-size: 13px;
+  min-width: 0;
+  padding: 6px;
+  height: 38px;
+  border-radius: 9px;
+  width: auto;
+}
+.restBar option {
+  color: var(--brand);
+}
+.restBar output {
+  font-variant-numeric: tabular-nums;
+  font-size: 19px;
+  font-weight: 800;
+}
+.restBar .restReset {
+  font-size: 21px;
+  min-width: 32px;
+}
+.restDone {
+  background: #147462;
+}
+.setGrid {
+  display: grid;
+  grid-template-columns: 36px 1fr 1fr 38px;
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+  margin-top: 14px;
+}
+.setGrid b {
+  font-size: 12px;
+}
+.setGrid input {
+  margin: 0;
+  padding: 8px 3px;
+  text-align: center;
+  font-size: 16px;
+}
+.workItem .setGrid input[type="checkbox"] {
+  margin: auto;
+}
+.sessionRecord {
+  margin-top: 10px;
+  padding: 12px;
+  background: #f1f6fa;
+  border-radius: 12px;
+  text-align: left;
+}
+.sessionRecord summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+.sessionRecord p {
+  margin: 4px 0;
+}
+.sessionRecord strong {
+  margin-top: 12px;
 }

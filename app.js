@@ -435,7 +435,17 @@ async function save(action, data) {
   if (key)
     state = await request({ action, data, id: person?.id, rev: state.rev });
   else {
-    if (action === "billing") state.billing.push(data[0]);
+    if (action === "workout") {
+      const [planId, day, rows] = data,
+        token = planId + day;
+      person.workouts ??= {};
+      person.done = person.done.filter((x) => x !== token);
+      if (rows) {
+        const { title, items } = person.plans.find((x) => x.id === planId);
+        person.workouts[token] = { title, items, rows };
+        person.done.push(token);
+      } else delete person.workouts[token];
+    } else if (action === "billing") state.billing.push(data[0]);
     else if (action === "add")
       state.people.push({
         id: uid(),
@@ -481,11 +491,11 @@ function hero() {
   const plan = person.plans[planIndex] || person.plans[0];
   if (!plan)
     return `<section class="hero"><b>PLAN DE ENTRENAMIENTO</b><h3>Sin plan asignado</h3>${state.coach ? btn("plan", "Crear plan", "plus", "primary") : "Tu entrenador puede asignarte una rutina."}</section>`;
-  return `<section class="hero"><b><span></span> ${managing() ? "PLAN ASIGNADO" : "ENTRENAMIENTO DE HOY"}</b><h3>${esc(plan.title)}</h3><div class="meta">${icon("clock")} ${plan.minutes} min <em></em>${icon("dumbbell")} ${plan.items.length} ejercicio${plan.items.length === 1 ? "" : "s"}</div><div class="bottom">${btn("work:" + plan.id, managing() ? "Ver rutina" : person.done.includes(plan.id + date()) ? "Completado" : "Empezar rutina", person.done.includes(plan.id + date()) ? "check" : "play", "primary")}<div>${person.plans.map((p, i) => `<button aria-label="Rutina ${i + 1}" data-act="slide:${i}" class="dot ${plan === p ? "on" : ""}"></button>`).join("")}</div></div></section>`;
+  return `<section class="hero"><b><span></span> ${managing() ? "PLAN ASIGNADO" : "ENTRENAMIENTO DE HOY"}</b><h3>${esc(plan.title)}</h3><div class="meta">${icon("clock")} ${plan.minutes} min <em></em>${icon("dumbbell")} ${plan.items.length} ejercicio${plan.items.length === 1 ? "" : "s"}</div><div class="bottom">${btn("work:" + plan.id, managing() ? "Ver rutina" : person.done.includes(plan.id + fees.today()) ? "Completado" : "Empezar rutina", person.done.includes(plan.id + fees.today()) ? "check" : "play", "primary")}<div>${person.plans.map((p, i) => `<button aria-label="Rutina ${i + 1}" data-act="slide:${i}" class="dot ${plan === p ? "on" : ""}"></button>`).join("")}</div></div></section>`;
 }
 let activityMonth, activityDay;
 function activityCalendar() {
-  const today = date(),
+  const today = fees.today(),
     current = today.slice(0, 7);
   const month = activityMonth || current;
   const first = new Date(month + "-01T12:00");
@@ -495,7 +505,6 @@ function activityCalendar() {
     0,
   ).getDate();
   const days = new Map();
-  const titles = new Map(person.plans.map((p) => [p.id, p.title]));
   let total = 0;
   for (const entry of new Set(person.done)) {
     if (typeof entry !== "string") continue;
@@ -509,7 +518,7 @@ function activityCalendar() {
     )
       continue;
     if (!days.has(day)) days.set(day, []);
-    days.get(day).push(titles.get(entry.slice(0, -10)) || "Plan anterior");
+    days.get(day).push(entry);
     total++;
   }
   const active = days.has(activityDay)
@@ -534,10 +543,7 @@ function activityCalendar() {
         ? "<strong>" +
           fmt(active, { weekday: "long", day: "numeric", month: "long" }) +
           "</strong>" +
-          days
-            .get(active)
-            .map((name) => "<div>" + esc(name) + "</div>")
-            .join("")
+          days.get(active).map(sessionDetail).join("")
         : "No hay rutinas completadas este mes."
     }</div>
   </section>`;
@@ -1052,7 +1058,7 @@ function render() {
       ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", page < 6 && self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", page >= 6 || self ? "" : "chosen")}${btn("gym", "Gimnasio", "building-2", page === 6 ? "chosen" : "")}${btn("fees", "Cuotas", "wallet", page === 7 ? "chosen" : "")}</div>`
       : "";
   const plans = () =>
-    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("link", person.phone ? "Nuevo código" : "Habilitar celular", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + date()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("link", person.phone ? "Nuevo código" : "Habilitar celular", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
     `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && state.news.some((n) => !person.read.includes(n.id)) ? '<i class="new"></i>' : ""}${btn(
       "account",
@@ -1371,7 +1377,224 @@ function readExercise(row) {
     ...(weight ? { weight: +weight } : {}),
   };
 }
-function workoutItem(m, i, done) {
+function doseUnit(m) {
+  return /\bmin/i.test(String(m.reps).replace(/(\d)([a-z])/gi, "$1 $2"))
+    ? "min"
+    : /\d\s*(s\b|seg)/i.test(m.reps)
+      ? "seg"
+      : "reps";
+}
+function sessionDetail(entry) {
+  const record = person.workouts?.[entry];
+  if (!record)
+    return (
+      "<div>" +
+      esc(
+        person.plans.find((p) => p.id === entry.slice(0, -10))?.title ||
+          "Plan anterior",
+      ) +
+      "</div>"
+    );
+  return `<div><details class="sessionRecord"><summary>${esc(record.title)} · Ver series</summary>${record.items
+    .map(
+      (m, i) =>
+        `<p><strong>${esc(m.name)}</strong>Plan · ${esc(m.sets)} × ${esc(m.reps)}${m.weight != null ? " · " + pretty(m.weight) + " kg" : ""}</p>` +
+        record.rows[i]
+          .map(
+            ([qty, kg], j) =>
+              `<p>Serie ${j + 1} · ${[qty != null && qty !== "" ? pretty(qty) + " " + doseUnit(m) : "", kg != null && kg !== "" ? pretty(kg) + " kg" : ""].filter(Boolean).join(" · ") || "Sin datos"}</p>`,
+          )
+          .join(""),
+    )
+    .join("")}</details></div>`;
+}
+function setFields(m) {
+  const unit = doseUnit(m);
+  return `<div class="setGrid"><b>Serie</b><b>${unit === "reps" ? "Reps" : unit === "seg" ? "Segundos" : "Minutos"}</b><b>Kg</b><b>Lista</b>
+ ${Array.from({ length: Math.min(999, +m.sets) }, (_, j) => {
+   const label = esc(m.name) + " · Serie " + (j + 1);
+   return `<span>${j + 1}</span><input aria-label="${label} · ${unit}" type="number" inputmode="numeric" min="0" max="99999" placeholder="—"><input aria-label="${label} · kg" type="number" inputmode="decimal" min="0" max="9999.999" step="0.001" placeholder="—"><input type="checkbox" aria-label="${label} lista">`;
+ }).join("")}</div>`;
+}
+const restBar = `<div class="restBar">
+ <select aria-label="Duración del descanso">${[15, 30, 45, 60, 90, 120, 150, 180, 240, 300].map((n) => `<option value="${n}" ${n === 60 ? "selected" : ""}>${n} s</option>`).join("")}</select>
+ <output aria-label="Descanso" aria-live="off"></output>
+ <button type="button" class="restToggle"></button><button type="button" class="restReset" aria-label="Reiniciar descanso">↺</button>
+ </div><small>Marcá una serie para iniciar el descanso. Las cantidades y el peso son opcionales. El avance queda en este dispositivo hasta completar la rutina.</small>`;
+function clearWorkoutDrafts() {
+  const owner = state.coach ? state.personal : person;
+  if (!owner) return;
+  for (const name of Object.keys(localStorage)) {
+    if (name.startsWith("mitWorkout:" + owner.id + ":"))
+      localStorage.removeItem(name);
+  }
+}
+function openWorkout(plan) {
+  const day = fees.today(),
+    token = plan.id + day;
+  const done = person.done.includes(token),
+    view = managing();
+  const draftKey = "mitWorkout:" + person.id + ":" + plan.id;
+  const editable = !view && !done;
+  const saved = person.workouts?.[token];
+  const snapshot = JSON.stringify(plan.items);
+  const items = done && saved ? saved.items : plan.items;
+  const collect = () =>
+    Array.from(modal.querySelectorAll(".setGrid"), (grid) => {
+      const nums = grid.querySelectorAll("input[type=number]");
+      const read = (x) => (x.value === "" ? null : x.valueAsNumber);
+      return Array.from(
+        grid.querySelectorAll("input[type=checkbox]"),
+        (_, i) => [read(nums[i * 2]), read(nums[i * 2 + 1])],
+      );
+    });
+  popup(
+    plan.title,
+    (editable ? restBar : "") +
+      items.map((m, i) => workoutItem(m, i, done, editable)).join("") +
+      (done && saved ? sessionDetail(token) : "") +
+      (state.coach
+        ? btn("plan:" + plan.id, "Editar plan", "pencil", "soft")
+        : ""),
+    view
+      ? null
+      : async () => {
+          if (day !== fees.today())
+            throw Error("Cambió el día. Volvé a abrir la rutina.");
+          const rows = done ? null : collect();
+          const currentForm = modal.querySelector("form");
+          if (key) {
+            const latest = await request();
+            if (!modal.open || !currentForm.isConnected) return;
+            const who = latest.coach
+              ? latest.personal
+              : latest.people.find((x) => x.id === person.id);
+            if (
+              !who ||
+              JSON.stringify(who.plans.find((x) => x.id === plan.id)?.items) !==
+                snapshot ||
+              who.done.includes(token) !== done
+            )
+              throw Error("Cambió la rutina. Cerrala y actualizá la página.");
+            state = latest;
+          }
+          await save("workout", [plan.id, day, rows]);
+          localStorage.removeItem(draftKey);
+        },
+    done ? "Deshacer finalización" : "Completar rutina",
+  );
+  if (!editable) return;
+  if (!key) localStorage.demoMIT = JSON.stringify(state);
+  const form = modal.querySelector("form"),
+    inputs = Array.from(form.querySelectorAll(".workItem input"));
+  const bar = form.querySelector(".restBar"),
+    select = bar.querySelector("select"),
+    toggle = bar.querySelector(".restToggle"),
+    clock = bar.querySelector("output");
+  let end = 0,
+    left = 60000;
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey));
+    if (
+      d?.day === day &&
+      d.snapshot === snapshot &&
+      d.values.length === inputs.length
+    ) {
+      inputs.forEach((x, i) => {
+        if (x.type === "checkbox") x.checked = d.values[i];
+        else x.value = d.values[i];
+      });
+      select.value = d.duration;
+      end = d.end;
+      left = d.left;
+    }
+  } catch {}
+  function persist() {
+    try {
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          day,
+          snapshot,
+          values: inputs.map((x) =>
+            x.type === "checkbox" ? x.checked : x.value,
+          ),
+          duration: select.value,
+          end,
+          left,
+        }),
+      );
+    } catch {
+      form.querySelector(".error").textContent =
+        "No se pudo guardar el avance en el dispositivo.";
+    }
+  }
+  function tick() {
+    if (end) {
+      left = Math.max(0, end - Date.now());
+      if (!left) {
+        end = 0;
+        persist();
+        bar.setAttribute("role", "status");
+      }
+    }
+    const s = Math.ceil(left / 1000);
+    const label = s
+      ? Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0")
+      : "¡Listo!";
+    if (clock.textContent !== label) clock.textContent = label;
+    const action = end
+      ? "Pausar"
+      : left && left < +select.value * 1000
+        ? "Seguir"
+        : "Iniciar";
+    if (toggle.textContent !== action) toggle.textContent = action;
+    bar.classList.toggle("restDone", !s);
+  }
+  function reset(start) {
+    left = +select.value * 1000;
+    end = start ? Date.now() + left : 0;
+    bar.removeAttribute("role");
+    tick();
+    persist();
+  }
+  toggle.onclick = () => {
+    if (end) {
+      tick();
+      end = 0;
+    } else end = Date.now() + (left || +select.value * 1000);
+    tick();
+    persist();
+  };
+  bar.querySelector(".restReset").onclick = () => reset(false);
+  select.onchange = () => reset(false);
+  form.oninput = (e) => {
+    const item = e.target.closest(".workItem");
+    if (!item) return;
+    if (e.target.type === "checkbox") {
+      const all = item.querySelector("label input"),
+        boxes = Array.from(
+          item.querySelectorAll(".setGrid input[type=checkbox]"),
+        );
+      if (all === e.target) boxes.forEach((x) => (x.checked = all.checked));
+      else {
+        all.checked = boxes.every((x) => x.checked);
+        if (
+          e.target.checked &&
+          form.querySelector(".setGrid input[type=checkbox]:not(:checked)")
+        )
+          reset(true);
+      }
+    }
+    persist();
+  };
+  tick();
+  const timer = setInterval(() => {
+    if (!modal.open || !bar.isConnected) clearInterval(timer);
+    else tick();
+  }, 250);
+}
+function workoutItem(m, i, done, editable) {
   const illustration = exercises.match(m);
   const tags = [
     m.muscle || illustration?.muscle,
@@ -1384,9 +1607,9 @@ function workoutItem(m, i, done) {
     m.weight != null && m.weight !== ""
       ? `<b>${esc(String(m.weight).replace(".", ","))} kg</b>`
       : "";
-  return `<div class="workItem"><label><span class="count">${i + 1}</span><strong>${esc(m.name)}</strong>${managing() ? "" : `<input type="checkbox" required aria-label="Completar ${esc(m.name)}" ${done ? "checked" : ""}>`}</label>
+  return `<div class="workItem"><label><span class="count">${i + 1}</span><strong>${esc(m.name)}</strong>${managing() ? "" : `<input type="checkbox" ${done ? "disabled" : "required"} aria-label="Completar ${esc(m.name)}" ${done ? "checked" : ""}>`}</label>
  ${tags.length ? `<small>${tags.join(" · ")}</small>` : ""}<div class="prescription"><b>${+m.sets} ${+m.sets === 1 ? "serie" : "series"} × ${esc(reps)}</b>${weight}</div>
- ${exercises.guide(illustration)}${illustration && illustration.name !== m.name ? `<small>Referencia · ${illustration.name}</small>` : ""}</div>`;
+ ${exercises.guide(illustration)}${illustration && illustration.name !== m.name ? `<small>Referencia · ${illustration.name}</small>` : ""}${editable ? setFields(m) : ""}</div>`;
 }
 function update(collection, item, id) {
   return save(
@@ -1429,7 +1652,10 @@ async function act(action, el) {
     case "close":
       return modal.close();
     case "activityMonth":
-      activityMonth = fees.shift(activityMonth || date().slice(0, 7), +id);
+      activityMonth = fees.shift(
+        activityMonth || fees.today().slice(0, 7),
+        +id,
+      );
       activityDay = null;
       break;
     case "activityDay":
@@ -1462,6 +1688,7 @@ async function act(action, el) {
     case "link":
       return enroll(true);
     case "forget":
+      clearWorkoutDrafts();
       if (person?.phone) localStorage.removeItem(deviceKey(person.phone));
       localStorage.removeItem(sessionKey);
       location.reload();
@@ -1485,6 +1712,7 @@ async function act(action, el) {
         "Ingresar",
       );
     case "logout":
+      clearWorkoutDrafts();
       localStorage.removeItem(sessionKey);
       location.reload();
       return;
@@ -1555,26 +1783,8 @@ async function act(action, el) {
       $("#moves").lastElementChild.scrollIntoView({ block: "start" });
       lucide.createIcons();
       return;
-    case "work": {
-      const done = person.done.includes(id + date());
-      return popup(
-        p.title,
-        p.items.map((m, i) => workoutItem(m, i, done)).join("") +
-          (state.coach
-            ? btn("plan:" + id, "Editar plan", "pencil", "soft")
-            : ""),
-        managing()
-          ? null
-          : () =>
-              save(
-                "done",
-                done
-                  ? person.done.filter((x) => x !== id + date())
-                  : [...person.done, id + date()],
-              ),
-        done ? "Deshacer finalización" : "Completar rutina",
-      );
-    }
+    case "work":
+      return openWorkout(p);
     case "goalMetric":
       metric = objectives[person.profile.goal][0];
       page = 2;
