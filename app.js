@@ -294,43 +294,86 @@ demo.records ??= metrics.slice(0, 3).flatMap((title, j) =>
     value: 75 + 35 * j + 12.5 * i,
   })),
 );
+const recordExercises = [
+  "Peso muerto",
+  "Sentadilla",
+  "Press de banca",
+  "Press militar",
+  "Remo con barra",
+  "Prensa de piernas",
+  "Hip thrust",
+];
+const canEditRecords = () => state.coach && !state.admin;
+const normalizeTitle = (t) => t.trim().replace(/\s+/g, " ").toLowerCase();
+function exercises() {
+  const names = new Map(recordExercises.map((t) => [normalizeTitle(t), t]));
+  for (const r of state.records)
+    if (!names.has(normalizeTitle(r.title)))
+      names.set(normalizeTitle(r.title), r.title);
+  return [...names.values()];
+}
+const marksFor = (title) =>
+  state.records
+    .filter((r) => normalizeTitle(r.title) === normalizeTitle(title))
+    .sort((x, y) => y.value - x.value || x.date.localeCompare(y.date));
+const weight = (v) => `${v.toLocaleString("es-AR")} kg`;
+const when = (d) => d.split("-").reverse().join("/");
 let category = "";
 function records() {
-  const groups = [...new Set(state.records.map((r) => r.title))].sort((a, b) =>
-    a.localeCompare(b, "es"),
-  );
-  if (!groups.includes(category)) category = groups[0] || "";
-  const rows = state.records
-    .filter((r) => r.title === category)
-    .sort((a, b) => b.value - a.value || a.date.localeCompare(b.date));
-  let rank = 0;
-  return `<section class="board">${head("Tabla del gimnasio", 5)}
-<p>${!key ? "Datos de ejemplo. " : ""}Solo el administrador puede publicar y modificar las marcas.</p>
-<div class="head">${groups.length ? `<select aria-label="Ejercicio" id="category">${groups.map((g) => `<option ${g === category ? "selected" : ""}>${esc(g)}</option>`).join("")}</select>` : ""}${state.admin ? btn("record", "Nuevo récord", "plus", "primary") : ""}</div>
-${
-  rows.length
-    ? `<table><thead><tr><th scope="col">Puesto</th><th scope="col">Atleta</th><th scope="col">Marca</th><th scope="col">Fecha</th>${state.admin ? '<th scope="col">Editar</th>' : ""}</tr></thead><tbody>${rows
-        .map((r, i) => {
-          if (!i || rows[i - 1].value !== r.value) rank = i + 1;
-          return `<tr><td><b class="rank rank${rank}">${rank}°</b></td><td>${esc(r.athlete)}</td><td>${r.value.toLocaleString("es-AR")} kg</td><td>${r.date.split("-").reverse().join("/")}</td>${state.admin ? `<td>${small("record:" + r.id, "pencil", "Editar récord")}</td>` : ""}</tr>`;
-        })
-        .join("")}</tbody></table>`
-    : empty("Todavía no hay récords publicados.")
-}</section>`;
+  const groups = exercises();
+  const edit = canEditRecords();
+  if (!groups.includes(category)) category = "";
+  return `<section class="board">${head("Récords del gimnasio", 5)}
+ <p>${!key ? "Datos de ejemplo. " : ""}Tocá un ejercicio para ver su clasificación. Solo el entrenador puede modificar las marcas.</p>
+ ${edit && !state.people.length ? empty("Agregá un alumno desde el panel para publicar la primera marca.") : ""}
+ <div class="leaders">${groups
+   .map((title, i) => {
+     const rows = marksFor(title),
+       top = rows[0],
+       winners = rows.filter((x) => x.value === top.value),
+       open = title === category;
+     let rank = 0;
+     return `<div class="event ${open ? "expanded" : ""}"><div class="eventHead"><button type="button" class="eventToggle" data-act="event:${i}" aria-expanded="${open}">
+ <span class="award ${top ? "gold" : ""}">${icon(top ? "trophy" : "dumbbell")}</span>
+ <span class="grow"><strong>${esc(title)}</strong><small>${top ? esc([...new Set(winners.map((x) => x.athlete))].join(" · ")) : "Sin marca"}</small></span>
+ <span class="best">${top ? weight(top.value) : "—"}</span>${icon(open ? "chevron-up" : "chevron-down")}</button>
+ ${edit && state.people.length ? small("newMark:" + i, "plus", "Nueva marca de " + esc(title)) : ""}</div>
+ ${
+   open
+     ? `<div class="details">${
+         rows.length
+           ? `<table aria-label="Clasificación de ${esc(title)}"><thead><tr><th>Puesto</th><th>Atleta</th><th>Marca</th><th>Fecha</th>${edit ? "<th>Editar</th>" : ""}</tr></thead><tbody>${rows
+               .map((r, k) => {
+                 if (!k || rows[k - 1].value !== r.value) rank = k + 1;
+                 return `<tr><td><b class="rank rank${rank}">${rank}°</b></td><td>${esc(r.athlete)}</td><td>${weight(r.value)}</td><td>${when(r.date)}</td>${edit ? `<td>${small("record:" + r.id, "pencil", "Editar marca de " + esc(r.athlete))}</td>` : ""}</tr>`;
+               })
+               .join("")}</tbody></table>`
+           : empty("Todavía no hay marcas para este ejercicio.")
+       }${edit && state.people.length ? btn("newMark:" + i, "Registrar marca", "plus", "soft") : ""}</div>`
+     : ""
+ }</div>`;
+   })
+   .join("")}</div></section>`;
 }
+const shortName = (name) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .map((n, i) => (i === 0 ? n : n[0] + "."))
+    .join(" ")
+    .slice(0, 70);
 function editRecord(id) {
-  if (!state.admin) return;
+  if (!canEditRecords()) return;
   const r = state.records.find((x) => x.id === id);
+  const title = r?.title || category,
+    best = marksFor(title)[0];
+  const members = [...state.people].sort((a, b) =>
+    a.name.localeCompare(b.name, "es"),
+  );
   return popup(
-    id ? "Editar récord" : "Nuevo récord",
-    field(
-      "Ejercicio",
-      "title",
-      r?.title || category,
-      "text",
-      'list="exercises"',
-    ) +
-      `<datalist id="exercises">${[...new Set([...metrics.slice(0, 3), ...state.records.map((x) => x.title)])].map((x) => `<option value="${esc(x)}"></option>`).join("")}</datalist>` +
+    id ? "Editar marca" : "Registrar marca",
+    `<div class="owner"><strong>${esc(title)}</strong>${best ? ` · Récord actual ${weight(best.value)}` : ""}</div>
+ <label>Alumno<select id="recordStudent" name="student" ${r && !r.student ? "" : "required"}><option value="">${r && !r.student ? "Conservar marca anterior" : "Elegí un alumno"}</option>${members.map((p) => `<option value="${p.id}" ${p.id === r?.student ? "selected" : ""}>${esc(p.name)}${members.filter((x) => x.name === p.name).length > 1 ? " · " + p.id.slice(-6) : ""}</option>`).join("")}</select></label>` +
       field("Nombre o alias visible para todos", "athlete", r?.athlete) +
       field(
         "Marca en kg",
@@ -340,27 +383,31 @@ function editRecord(id) {
         'min="0.01" max="1500" step="0.01"',
       ) +
       field("Fecha", "date", r?.date || date(), "date", `max="${date()}"`) +
-      remove("records", id),
+      (id
+        ? remove("records", id)
+        : "<small>La marca más alta queda primera. Las anteriores se conservan en la clasificación.</small>"),
     async (d) => {
-      const title = d.title.trim(),
-        athlete = d.athlete.trim();
-      if (!title || !athlete) throw Error("Completá el ejercicio y el nombre.");
-      category =
-        state.records.find((x) => x.title.toLowerCase() === title.toLowerCase())
-          ?.title || title;
+      const athlete = d.athlete.trim();
+      if (!athlete) throw Error("Completá el nombre público.");
+      if (
+        !state.people.some((p) => p.id === d.student) &&
+        !(r && !r.student && !d.student)
+      )
+        throw Error("Elegí un alumno.");
       await update(
         "records",
         {
           id: id || uid(),
-          title: category,
+          student: d.student || null,
+          title,
           athlete,
-          date: d.date,
           value: +d.value,
+          date: d.date,
         },
         id,
       );
     },
-    "Publicar",
+    id ? "Guardar cambios" : "Publicar",
   );
 }
 function render() {
@@ -619,6 +666,15 @@ async function act(action, el) {
           );
         },
       );
+    case "event":
+      const title = exercises()[+id];
+      category = title === category ? "" : title;
+      break;
+    case "newMark":
+      if (!canEditRecords()) return;
+      category = exercises()[+id];
+      render();
+      return editRecord();
     case "record":
       return editRecord(id);
     case "notice":
@@ -655,9 +711,10 @@ document.onclick = (e) => {
   if (b) act(b.dataset.act, b).catch((err) => toast(err.message));
 };
 document.onchange = (e) => {
-  if (e.target.id === "category") {
-    category = e.target.value;
-    render();
+  if (e.target.id === "recordStudent") {
+    const student = state.people.find((p) => p.id === e.target.value);
+    if (student)
+      modal.querySelector("[name=athlete]").value = shortName(student.name);
   }
   if (e.target.id === "person") {
     selected = e.target.value;
