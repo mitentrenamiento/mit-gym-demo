@@ -1778,3 +1778,40 @@ html[data-demo] footer {
     display: none;
   }
 }
+
+.hydration {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: #e7f5fa;
+  color: #074760;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.hydration svg {
+  width: 25px;
+  height: 25px;
+  color: #087799;
+}
+.feeNotice {
+  width: 100%;
+  text-align: left;
+  padding: 12px 0;
+  gap: 12px;
+}
+.feeNotice strong {
+  font-size: 15px;
+}
+.feeNotice small {
+  font-weight: 600;
+  color: #34617a;
+}
+.feeNotice small:first-letter {
+  text-transform: uppercase;
+}
+.feeNotice .badge {
+  display: grid;
+  place-items: center;
+}

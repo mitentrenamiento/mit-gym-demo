@@ -823,15 +823,46 @@ function classesSchedule() {
       .join("") || empty("Sin clases para este día.")
   }${managing() ? btn("class", "Agregar clase", "plus", "soft") : ""}</section>`;
 }
+function feeReminder() {
+  if (!person || state.coach) return null;
+  const today = fees.today(),
+    month = today.slice(0, 7);
+  const { rate, paid, status } = fees.due(finance(), person.id, month, today);
+  if (!rate || paid) return null;
+  const day = +today.slice(-2);
+  const title =
+    status === "Vencida"
+      ? "Cuota vencida"
+      : day === 10
+        ? "Tu cuota vence hoy"
+        : day === 9
+          ? "Tu cuota vence mañana"
+          : "Tu cuota vence el día 10";
+  const storageKey = "mitFeeNotice:" + person.id;
+  const stamp = month + ":" + title;
+  return {
+    storageKey,
+    stamp,
+    title,
+    month,
+    unread: localStorage.getItem(storageKey) !== stamp,
+  };
+}
+function feeNoticeRow() {
+  const reminder = feeReminder();
+  if (!reminder) return "";
+  return `<button type="button" class="feeNotice" data-act="fees"><span class="badge">${icon("wallet")}</span><span class="grow"><strong>${reminder.title} ${reminder.unread ? '<i class="new"></i>' : ""}</strong><small>${monthLabel(reminder.month)} · Ver mi cuota</small></span>${icon("chevron-right")}</button>`;
+}
 function notices() {
-  return `<section>${head("Avisos", 4, page ? "" : "Ver todos")}${
+  const personalNotice = feeNoticeRow();
+  return `<section>${head("Avisos", 4, page ? "" : "Ver todos")}${personalNotice}${
     state.news
       .slice(0, page ? undefined : 2)
       .map(
         (n, i) =>
           `<div class="row"><div class="badge">${icon(i % 2 ? "trophy" : "calendar-clock")}</div><button class="grow notice" data-act="notice:${n.id}"><strong>${esc(n.title)} ${person && !person.read.includes(n.id) ? '<i class="new"></i>' : ""}</strong><small>${esc(n.body)}</small><small>${n.date === date() ? "Hoy" : fmt(n.date)}</small></button>${small("notice:" + n.id, "chevron-right", "Abrir aviso")}</div>`,
       )
-      .join("") || empty("Sin avisos.")
+      .join("") || (personalNotice ? "" : empty("Sin avisos."))
   }${managing() ? btn("notice", "Publicar aviso", "plus", "soft") : ""}</section>`;
 }
 demo.records ??= metrics.slice(0, 3).flatMap((title, j) =>
@@ -1105,6 +1136,8 @@ function manageFee(id) {
 }
 function feeAction(a, id) {
   if (a === "fees") {
+    const reminder = feeReminder();
+    if (reminder) localStorage.setItem(reminder.storageKey, reminder.stamp);
     billMonth = fees.today().slice(0, 7);
     page = 7;
     modal.close();
@@ -1162,7 +1195,7 @@ function render() {
   const plans = () =>
     `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("link", person.phone ? "Nuevo código" : "Habilitar celular", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
-    `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && state.news.some((n) => !person.read.includes(n.id)) ? '<i class="new"></i>' : ""}${btn(
+    `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && (feeReminder()?.unread || state.news.some((n) => !person.read.includes(n.id))) ? '<i class="new"></i>' : ""}${btn(
       "account",
       `<b>${esc(
         name
@@ -1541,6 +1574,7 @@ function setFields(m) {
    return `<span>${j + 1}</span><input aria-label="${label} · ${unit}" type="number" inputmode="numeric" min="0" max="99999" value="${amount}" placeholder="${esc(range || "—")}"><input aria-label="${label} · kg" type="number" inputmode="decimal" min="0" max="9999.999" step="0.001" value="${weight}" placeholder="—"><input type="checkbox" aria-label="${label} lista">`;
  }).join("")}</div>`;
 }
+const hydration = `<aside class="hydration">${icon("droplet")}<span><strong>Recordá hidratarte</strong> antes, durante y después del entrenamiento.</span></aside>`;
 const restBar = `<div class="restBar">
  <select aria-label="Duración del descanso">${[15, 30, 45, 60, 90, 120, 150, 180, 240, 300].map((n) => `<option value="${n}" ${n === 60 ? "selected" : ""}>${n} s</option>`).join("")}</select>
  <output aria-label="Descanso" aria-live="off"></output>
@@ -1575,7 +1609,7 @@ function openWorkout(plan) {
     });
   popup(
     plan.title,
-    (editable ? restBar : "") +
+    (editable ? hydration + restBar : "") +
       items.map((m, i) => workoutItem(m, i, done, editable)).join("") +
       (done && saved ? sessionDetail(token) : "") +
       (state.coach
@@ -1625,6 +1659,7 @@ function openWorkout(plan) {
       d.snapshot === snapshot &&
       d.values.length === inputs.length
     ) {
+      form.querySelector(".hydration")?.remove();
       inputs.forEach((x, i) => {
         if (x.type === "checkbox") x.checked = d.values[i];
         else if (d.prefilled || d.values[i] !== "") x.value = d.values[i];
