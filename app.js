@@ -101,6 +101,11 @@ let key = publicDemo ? "" : localStorage.getItem(sessionKey) || "",
   day = date(),
   metric = metrics[0],
   planIndex = 0;
+demo.hours ??= [
+  ...Array.from({ length: 5 }, () => ["07:00", "22:00"]),
+  ["08:00", "14:00"],
+  [],
+];
 demo.personal ??= {
   id: "demo-coach",
   name: "Entrenador",
@@ -184,7 +189,8 @@ async function save(action, data) {
       });
     else if (action === "reserve")
       reserve(state.classes.find((c) => c.id === data));
-    else if (["classes", "news"].includes(action)) state[action] = data;
+    else if (["hours", "classes", "news"].includes(action))
+      state[action] = data;
     else person[action] = data;
     localStorage.demoMIT = JSON.stringify(state);
   }
@@ -232,7 +238,7 @@ function chart() {
     !vals.length
       ? empty("Registrá una medición para comenzar.")
       : `<div class="score">${vals.at(-1)} <small>kg</small> ${vals.length > 1 ? `<b>${diff >= 0 ? "+" : ""}${+diff.toFixed(2)} kg</b>` : ""}</div>
-<div class="plot">${[0, 1, 2, 3, 4].map((i) => `<div style="top:${i * 25}%"><span>${+(max - (i * (max - min)) / 4).toFixed(1)}</span></div>`).join("")}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#ff6425" stop-opacity=".27"/><stop offset="1" stop-color="#ff6425" stop-opacity="0"/></linearGradient></defs><path fill="url(#fade)" d="${path} L${xy.at(-1)[0]} 100 H0Z"/><path d="${path}" fill="none" stroke="#ff6023" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>${xy.map(([x, y], i) => `<button aria-label="${fmt(points[i].date)} ${vals[i]} kg" data-act="point:${points[i].date}" style="left:${x}%;top:${y}%"></button>${(i % Math.ceil(vals.length / 5) === 0 && x < 91) || i === vals.length - 1 ? `<label style="left:${x}%">${fmt(points[i].date)}</label>` : ""}`).join("")}</div>`
+<div class="plot">${[0, 1, 2, 3, 4].map((i) => `<div style="top:${i * 25}%"><span>${+(max - (i * (max - min)) / 4).toFixed(1)}</span></div>`).join("")}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#17698b" stop-opacity=".27"/><stop offset="1" stop-color="#17698b" stop-opacity="0"/></linearGradient></defs><path fill="url(#fade)" d="${path} L${xy.at(-1)[0]} 100 H0Z"/><path d="${path}" fill="none" stroke="#054768" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>${xy.map(([x, y], i) => `<button aria-label="${fmt(points[i].date)} ${vals[i]} kg" data-act="point:${points[i].date}" style="left:${x}%;top:${y}%"></button>${(i % Math.ceil(vals.length / 5) === 0 && x < 91) || i === vals.length - 1 ? `<label style="left:${x}%">${fmt(points[i].date)}</label>` : ""}`).join("")}</div>`
   }</section>${
     page
       ? `<section><h2>Historial</h2>${logs
@@ -247,12 +253,119 @@ function chart() {
 }
 const started = (c) =>
   Date.parse(c.date + "T" + c.time + ":00-03:00") <= Date.now();
+const weekdays = [
+  "Lunes",
+  "Martes",
+  "Miércoles",
+  "Jueves",
+  "Viernes",
+  "Sábado",
+  "Domingo",
+];
+function openingTimes() {
+  if (!state.hours) return empty("Horarios por confirmar");
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "America/Argentina/Buenos_Aires",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+      .formatToParts()
+      .map((p) => [p.type, p.value]),
+  );
+  const today = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(
+      parts.weekday,
+    ),
+    clock = parts.hour + ":" + parts.minute;
+  const slots = state.hours[today];
+  const next = slots.findIndex((t) => t > clock);
+  const status =
+    next < 0
+      ? "Cerrado por hoy"
+      : next % 2
+        ? "Abierto hasta las " + slots[next]
+        : "Abre a las " + slots[next];
+  return (
+    `<div class="openingStatus">${weekdays[today]} · Hoy<strong>${status}</strong></div>` +
+    weekdays
+      .map((day, i) => {
+        const times = state.hours[i];
+        return `<div class="opening ${i === today ? "active" : ""}"><span>${day}</span><strong>${
+          times.length
+            ? [0, 2]
+                .filter((j) => times[j])
+                .map((j) => times[j] + " – " + times[j + 1])
+                .join("<br>")
+            : "Cerrado"
+        }</strong></div>`;
+      })
+      .join("")
+  );
+}
 function schedule() {
+  return (
+    `<section>${head("Apertura del gimnasio", 3, page ? "" : "Ver más")}<div id="opening">${openingTimes()}</div>${isTrainer() ? btn("hours", state.hours ? "Editar horarios" : "Cargar horarios", "pencil", "soft") : ""}</section>` +
+    (page === 3 ? classesSchedule() : "")
+  );
+}
+setInterval(() => {
+  const el = $("#opening");
+  if (el) el.innerHTML = openingTimes();
+}, 30000);
+function editHours() {
+  if (!isTrainer()) return;
+  popup(
+    "Horarios de apertura",
+    weekdays
+      .map((day, i) => {
+        const slots = state.hours?.[i] || [];
+        return `<div class="hoursDay"><div class="head"><strong>${day}</strong><select aria-label="${day}">${["Cerrado", "Un turno", "Dos turnos"].map((label, n) => `<option value="${n * 2}" ${slots.length === n * 2 ? "selected" : ""}>${label}</option>`).join("")}</select></div><div class="times">${["Abre", "Cierra", "Vuelve a abrir", "Cierra"].map((label, j) => field(label, "time" + i + j, slots[j] || "", "time", j >= slots.length ? "disabled" : "")).join("")}</div>${i === 0 ? btn("copyHours", "Copiar lunes de martes a viernes", "copy", "link") : ""}</div>`;
+      })
+      .join(""),
+    async (_, form) => {
+      const week = Array.from(form.querySelectorAll(".hoursDay"), (row, i) => {
+        const slots = Array.from(
+          row.querySelectorAll("input:enabled"),
+          (el) => el.value,
+        );
+        if (slots.some((v, j) => j > 0 && v <= slots[j - 1]))
+          throw Error(
+            weekdays[i] +
+              ". Revisá el orden de las horas de apertura y cierre.",
+          );
+        return slots;
+      });
+      await save("hours", week);
+    },
+    "Guardar horarios",
+  );
+}
+function enableTimes(select) {
+  select
+    .closest(".hoursDay")
+    .querySelectorAll("input")
+    .forEach((el, j) => (el.disabled = j >= +select.value));
+}
+function copyHours() {
+  const [first, ...rest] = modal.querySelectorAll(".hoursDay");
+  const times = first.querySelectorAll("input");
+  for (const row of rest.slice(0, 4)) {
+    const select = row.querySelector("select");
+    select.value = first.querySelector("select").value;
+    enableTimes(select);
+    row
+      .querySelectorAll("input")
+      .forEach((el, j) => (el.value = times[j].value));
+  }
+  toast("Horario copiado de martes a viernes");
+}
+function classesSchedule() {
   let start = date(
     -((new Date(day + "T12:00").getDay() + 6) % 7),
     day + "T12:00",
   );
-  return `<section>${head("Horarios", 3, page ? "" : "Ver agenda")}<div class="head month">${small("week:-7", "chevron-left", "Semana anterior")}<strong>${fmt(day, { month: "long", year: "numeric" })}</strong>${small("week:7", "chevron-right", "Semana siguiente")}</div><div class="week">${Array.from(
+  return `<section>${head("Clases y reservas", 3)}<div class="head month">${small("week:-7", "chevron-left", "Semana anterior")}<strong>${fmt(day, { month: "long", year: "numeric" })}</strong>${small("week:7", "chevron-right", "Semana siguiente")}</div><div class="week">${Array.from(
     { length: 7 },
     (_, i) => {
       let d = date(i, start + "T12:00");
@@ -303,7 +416,7 @@ const recordExercises = [
   "Prensa de piernas",
   "Hip thrust",
 ];
-const canEditRecords = () => state.coach && !state.admin;
+const isTrainer = () => state.coach && !state.admin;
 const normalizeTitle = (t) => t.trim().replace(/\s+/g, " ").toLowerCase();
 function exercises() {
   const names = new Map(recordExercises.map((t) => [normalizeTitle(t), t]));
@@ -321,7 +434,7 @@ const when = (d) => d.split("-").reverse().join("/");
 let category = "";
 function records() {
   const groups = exercises();
-  const edit = canEditRecords();
+  const edit = isTrainer();
   if (!groups.includes(category)) category = "";
   return `<section class="board">${head("Récords del gimnasio", 5)}
  <p>${!key ? "Datos de ejemplo. " : ""}Tocá un ejercicio para ver su clasificación. Solo el entrenador puede modificar las marcas.</p>
@@ -363,7 +476,7 @@ const shortName = (name) =>
     .join(" ")
     .slice(0, 70);
 function editRecord(id) {
-  if (!canEditRecords()) return;
+  if (!isTrainer()) return;
   const r = state.records.find((x) => x.id === id);
   const title = r?.title || category,
     best = marksFor(title)[0];
@@ -429,7 +542,7 @@ function render() {
   const plans = () =>
     `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + date()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
-    `<header><div><button class="brand" data-act="go:0"><img src="192.png">MIT <span>GYM</span></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && state.news.some((n) => !person.read.includes(n.id)) ? '<i class="new"></i>' : ""}${btn(
+    `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && state.news.some((n) => !person.read.includes(n.id)) ? '<i class="new"></i>' : ""}${btn(
       "account",
       `<b>${esc(
         name
@@ -439,7 +552,7 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main>${cloud && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("login", "Ingresar con clave", "key-round", "primary")}</div>` : ""}${switcher}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page !== 5) || !key ? `<div class="actions">${managing() && page !== 5 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+<main>${cloud && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("login", "Ingresar con clave", "key-round", "primary")}</div>` : ""}${switcher}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${!person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
   lucide.createIcons();
@@ -484,6 +597,10 @@ async function act(action, el) {
     c = state.classes.find((x) => x.id === id),
     n = state.news.find((x) => x.id === id);
   switch (a) {
+    case "hours":
+      return editHours();
+    case "copyHours":
+      return copyHours();
     case "close":
       return modal.close();
     case "go":
@@ -671,7 +788,7 @@ async function act(action, el) {
       category = title === category ? "" : title;
       break;
     case "newMark":
-      if (!canEditRecords()) return;
+      if (!isTrainer()) return;
       category = exercises()[+id];
       render();
       return editRecord();
@@ -711,6 +828,7 @@ document.onclick = (e) => {
   if (b) act(b.dataset.act, b).catch((err) => toast(err.message));
 };
 document.onchange = (e) => {
+  if (e.target.matches(".hoursDay select")) enableTimes(e.target);
   if (e.target.id === "recordStudent") {
     const student = state.people.find((p) => p.id === e.target.value);
     if (student)

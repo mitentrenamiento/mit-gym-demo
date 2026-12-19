@@ -1,4 +1,4 @@
-const name = "mit-6";
+const name = "mit-7";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
@@ -9,6 +9,8 @@ self.addEventListener("install", (e) =>
           "./app.js",
           "./style.css",
           "./gym.jpg",
+          "./mit.jpg",
+          "./180.png",
           "./body.woff2",
           "./display.woff2",
           "./lucide.min.js",
@@ -21,5 +23,9 @@ self.addEventListener("install", (e) =>
 );
 self.addEventListener("fetch", (e) => {
   if (e.request.method === "GET")
-    e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+    e.respondWith(
+      fetch(e.request).catch(() =>
+        caches.match(e.request, { cacheName: name }),
+      ),
+    );
 });

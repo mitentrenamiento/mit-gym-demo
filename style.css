@@ -11,13 +11,13 @@
 }
 body {
   margin: 0;
-  background: #f5f5f3;
-  color: #1c1d1e;
+  background: #f1f5f7;
+  color: #032f46;
   font:
     500 14px Manrope,
     sans-serif;
-  --orange: #ff6429;
-  --border: #e5e5e2;
+  --brand: #032f46;
+  --border: #dce5ea;
 }
 button,
 select,
@@ -54,7 +54,7 @@ button {
   font-weight: 750;
   justify-content: center;
   border-radius: 10px;
-  transition: 0.17s;
+  transition: background-color 0.17s;
 }
 button:hover {
   background: #8882;
@@ -69,8 +69,8 @@ svg {
   flex-shrink: 0;
 }
 header {
-  background: #161717;
-  color: white;
+  background: white;
+  border-bottom: 1px solid var(--border);
 }
 header > div,
 main {
@@ -85,22 +85,22 @@ header > div,
   justify-content: space-between;
 }
 header > div {
-  height: 78px;
+  height: 104px;
 }
 .brand {
-  font: italic 30px Barlow;
   gap: 4px;
   padding: 0;
 }
-.brand span,
+
 .current,
 h1 span,
 h2 svg {
-  color: var(--orange);
+  color: var(--brand);
 }
 .brand img {
-  width: 44px;
-  margin-left: -6px;
+  filter: contrast(1.18);
+  height: 94px;
+  width: auto;
 }
 nav {
   height: 100%;
@@ -109,7 +109,7 @@ nav {
 nav button {
   height: 100%;
   border-radius: 0;
-  color: #c4c5c5;
+  color: #526b79;
   font-size: 14px;
   position: relative;
 }
@@ -119,7 +119,7 @@ nav button {
   bottom: 0;
   width: 100%;
   height: 3px;
-  background: var(--orange);
+  background: var(--brand);
 }
 .profile {
   position: relative;
@@ -128,8 +128,8 @@ nav button {
 .badge {
   display: grid;
   place-items: center;
-  background: #ffe7dd;
-  color: #be400d;
+  background: #e0eff6;
+  color: #0b5778;
   border-radius: 50%;
   width: 36px;
   height: 36px;
@@ -139,7 +139,7 @@ nav button {
 }
 .new {
   display: inline-block;
-  background: var(--orange);
+  background: var(--brand);
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -162,7 +162,7 @@ nav button {
 small,
 footer,
 .empty {
-  color: #727579;
+  color: #536d7c;
 }
 .date {
   font-weight: 650;
@@ -212,7 +212,7 @@ dialog {
   isolation: isolate;
   overflow: hidden;
   color: white;
-  background: #151616;
+  background: #032f46;
   min-height: 282px;
   padding: 34px;
   border: none;
@@ -234,13 +234,13 @@ dialog {
 }
 .hero:after {
   background:
-    linear-gradient(90deg, #101111fa, #101111c9 34%, #10111111 83%),
+    linear-gradient(90deg, #022b42fa, #022b42c9 34%, #022b4211 83%),
     linear-gradient(0deg, #0006, transparent 60%);
 }
 .hero b {
   font-size: 11px;
   letter-spacing: 1.6px;
-  color: #ff8046;
+  color: #c9eaf6;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -248,7 +248,7 @@ dialog {
 .hero b span {
   width: 21px;
   height: 2px;
-  background: var(--orange);
+  background: var(--brand);
 }
 h3 {
   font: clamp(46px, 4.8vw, 68px)/1.09 Barlow;
@@ -264,7 +264,7 @@ h3 {
   height: 4px;
   width: 4px;
   border-radius: 50%;
-  background: #aaa;
+  background: #c0dce9;
   margin: 0 5px;
 }
 .bottom {
@@ -272,14 +272,14 @@ h3 {
   margin-top: 32px;
 }
 .primary {
-  background: var(--orange);
+  background: var(--brand);
   padding: 14px 22px;
-  color: #141414;
+  color: #fff;
   font-size: 14px;
   font-weight: 800;
 }
 .primary:hover {
-  background: #ff824f;
+  background: #115978;
 }
 .primary svg {
   fill: currentColor;
@@ -297,12 +297,12 @@ h3 {
   border-radius: 8px;
 }
 .dot.on:after {
-  background: var(--orange);
+  background: var(--brand);
   width: 21px;
 }
 .link {
   flex-direction: row-reverse;
-  color: #c64310;
+  color: #0b5778;
   gap: 4px;
   padding-right: 0;
 }
@@ -333,17 +333,17 @@ h3 {
 .week span {
   font-size: 12px;
   font-weight: 600;
-  color: #747474;
+  color: #556c78;
 }
 .week .active {
-  background: #202121;
+  background: #032f46;
   color: white;
 }
-.active span {
-  color: #ff824f;
+.week .active span {
+  color: #c8eefb;
 }
 .today {
-  color: #d44913;
+  color: #0b5778;
 }
 .row {
   border-top: 1px solid #eee;
@@ -363,13 +363,13 @@ h3 {
 }
 .line {
   padding-left: 13px;
-  border-left: 3px solid var(--orange);
+  border-left: 3px solid var(--brand);
 }
 .row:nth-child(5) .line {
-  border-color: #9981de;
+  border-color: #7196a7;
 }
 .row:nth-child(6) .line {
-  border-color: #38ad96;
+  border-color: #347493;
 }
 small {
   display: block;
@@ -388,8 +388,8 @@ select {
 }
 .soft,
 .badge {
-  background: #fff0e9;
-  color: #b53908;
+  background: #e5f1f6;
+  color: #0b5778;
   border-color: transparent;
 }
 .badge {
@@ -460,7 +460,7 @@ select {
 }
 .plot button {
   background: white;
-  border: 2.5px solid var(--orange);
+  border: 2.5px solid var(--brand);
   transform: translate(-50%, -50%);
   border-radius: 50%;
   padding: 3px;
@@ -511,7 +511,7 @@ textarea {
 input[type="checkbox"] {
   width: 20px;
   height: 20px;
-  accent-color: #f63;
+  accent-color: #0b5778;
 }
 .move {
   display: grid;
@@ -536,7 +536,7 @@ p {
   bottom: 100px;
   left: 50%;
   transform: translateX(-50%);
-  background: #191919;
+  background: #032f46;
   color: white;
   padding: 12px 18px;
   border-radius: 12px;
@@ -572,7 +572,7 @@ p {
     bottom: 0;
     left: 0;
     right: 0;
-    background: #161717;
+    background: #032f46;
     z-index: 5;
     height: auto;
     justify-content: space-evenly;
@@ -597,7 +597,7 @@ p {
     display: block;
   }
   header > div {
-    height: 63px;
+    height: 90px;
   }
   main {
     max-width: 580px;
@@ -713,7 +713,7 @@ p {
 }
 .board th {
   font-size: 12px;
-  color: #747474;
+  color: #556c78;
   font-weight: 650;
   padding: 12px 5px;
 }
@@ -812,7 +812,7 @@ html[data-demo] footer {
   margin: 22px 0 0;
   display: flex;
   gap: 4px;
-  background: #e8e8e5;
+  background: #e1ebf0;
   border-radius: 14px;
   width: fit-content;
   padding: 4px;
@@ -823,19 +823,19 @@ html[data-demo] footer {
   color: #505153;
 }
 .workspace .chosen {
-  background: #1c1d1e;
+  background: #032f46;
   color: white;
   box-shadow: 0 2px 5px #0002;
 }
 .workspace .chosen svg {
-  color: #ff773b;
+  color: #c8eefb;
 }
 .workspace + .welcome {
   margin-top: 20px;
 }
 .owner {
-  background: #fff0e9;
-  color: #93370f;
+  background: #e5f1f6;
+  color: #0b5778;
   padding: 10px 12px;
   border-radius: 9px;
   font-weight: 700;
@@ -886,7 +886,7 @@ html[data-demo] footer {
 }
 .eventToggle > svg {
   width: 16px;
-  color: #747474;
+  color: #556c78;
 }
 .award {
   width: 38px;
@@ -908,12 +908,12 @@ html[data-demo] footer {
   font-weight: 850;
 }
 .eventHead > button:last-child:not(.eventToggle) {
-  color: #bd400e;
-  background: #fff0e9;
+  color: #0b5778;
+  background: #e5f1f6;
   padding: 8px;
 }
 .expanded .eventToggle strong {
-  color: #c74916;
+  color: #0b5778;
 }
 .details {
   padding-bottom: 16px;
@@ -957,5 +957,106 @@ html[data-demo] footer {
   }
   .eventToggle small {
     font-size: 11px;
+  }
+}
+
+.hero .primary {
+  background: white;
+  color: var(--brand);
+}
+.hero .primary:hover {
+  background: #dceef7;
+}
+.hero b span,
+.hero .on:after {
+  background: #c9eaf6;
+}
+.hero:before {
+  opacity: 0.82;
+}
+.brand:hover {
+  background: white;
+}
+.openingStatus,
+.opening {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.openingStatus {
+  background: var(--brand);
+  color: white;
+  padding: 14px;
+  border-radius: 12px;
+  margin: 16px 0 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.opening {
+  padding: 10px 12px;
+  border-bottom: 1px solid #edf2f4;
+  font-variant-numeric: tabular-nums;
+}
+.opening strong {
+  text-align: right;
+  line-height: 1.5;
+}
+.opening.active {
+  background: #e5f1f6;
+  font-weight: 800;
+  border-radius: 8px;
+}
+[data-act="hours"] {
+  margin-top: 15px;
+  width: 100%;
+}
+.hoursDay {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.hoursDay .head {
+  margin: 0;
+}
+.times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+.times label {
+  margin: 10px 0 0;
+  min-width: 0;
+  font-size: 13px;
+}
+.times input {
+  font-size: 16px;
+  height: 44px;
+  background: white;
+}
+.times label:has(:disabled) {
+  display: none;
+}
+@media (max-width: 780px) {
+  .brand {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1;
+  }
+  .profile {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .brand img {
+    height: 82px;
+  }
+  nav button {
+    color: #bdd0db;
+  }
+  nav .current {
+    color: white;
+  }
+  nav .current:after {
+    background: white;
   }
 }
