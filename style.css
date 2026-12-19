@@ -565,34 +565,78 @@ input[type="checkbox"] {
   font-size: 12px;
 }
 .technique {
-  display: flex;
-  justify-content: center;
   background: #eef6f9;
-  border-radius: 12px;
-  padding: 8px 0;
+  border-radius: 14px;
   margin-top: 12px;
-}
-.technique > div {
-  width: 50%;
+  padding: 8px;
   text-align: center;
-  font-size: 11px;
+  color: #146078;
   font-weight: 800;
-  color: #37617a;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-.technique > div + div {
-  border-left: 1px solid #cfdee6;
+  font-size: 13px;
 }
 .technique svg {
   display: block;
   width: 100%;
-  max-width: 190px;
+  max-width: 198px;
   height: auto;
-  margin: 0 auto 4px;
+  margin: 0 auto 6px;
+}
+button.technique {
+  display: block;
+  width: 100%;
+  position: relative;
+}
+button.technique .pose {
+  animation: liftStart 3.2s steps(1, end) infinite;
+}
+button.technique .pose:nth-of-type(2) {
+  animation-name: liftMid;
+}
+button.technique .pose:nth-of-type(3) {
+  animation-name: liftEnd;
+}
+button.technique[aria-pressed="true"] .pose {
+  animation-play-state: paused;
+}
+button.technique[aria-pressed="true"]::after {
+  content: "▶";
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  font-size: 14px;
+}
+@keyframes liftStart {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  25% {
+    opacity: 0;
+  }
+}
+@keyframes liftMid {
+  0%,
+  50%,
+  100% {
+    opacity: 0;
+  }
+  25%,
+  75% {
+    opacity: 1;
+  }
+}
+@keyframes liftEnd {
+  0%,
+  75%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 .preview svg {
-  max-width: 119px;
+  max-width: 128px;
 }
 .workItem label {
   display: flex;
@@ -1656,4 +1700,81 @@ html[data-demo] footer {
 
 .workItem input {
   scroll-margin-block-start: 80px;
+}
+
+.strength select {
+  width: 100%;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.liftHead,
+.liftAxis {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.liftHead {
+  margin: 14px 0 26px;
+}
+.liftFigure {
+  height: auto;
+  width: 28%;
+  max-width: 108px;
+  background: #eef6f9;
+  border-radius: 14px;
+}
+.liftHead strong {
+  display: block;
+  font-size: 21px;
+  margin: 5px 0;
+}
+.liftPlot {
+  position: relative;
+  height: 130px;
+  margin: 0 17px;
+}
+.liftPlot svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.liftPlot span {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  background: #087799;
+  box-shadow: 0 0 0 2px white;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+.liftPlot b {
+  white-space: nowrap;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 12px;
+  font-size: 12px;
+  background: white;
+  border-radius: 4px;
+}
+.liftAxis {
+  margin: 7px 0 12px;
+}
+.strength details {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+  margin-top: 14px;
+}
+.strength summary {
+  cursor: pointer;
+  font-weight: 800;
+}
+@media (max-width: 510px) {
+  .liftPlot span:nth-of-type(even):not(:last-child) b {
+    display: none;
+  }
+  .liftPlot span:nth-of-type(7):not(:last-child) b {
+    display: none;
+  }
 }

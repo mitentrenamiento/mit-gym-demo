@@ -151,7 +151,27 @@ const exercises = (() => {
       );
     return "";
   }
-  function frame({ pose, gear }, end) {
+  function athleteHead([x, y], face) {
+    const rotation = (Math.atan2(face[1], face[0]) * 180) / Math.PI - 16;
+    return `<g transform="translate(${x} ${y}) rotate(${rotation})">
+      <path d="M-7 -6 Q-17 -13 -20 0 Q-21 7 -26 9 Q-15 12 -12 3 Q-11 -1 -6 0Z" fill="${navy}"/>
+      <path d="M-10 -8 L-12 -1" stroke="${aqua}" stroke-width="3" stroke-linecap="round"/>
+      <circle r="10" fill="${navy}"/>
+      <path d="M0 -6 Q11 -10 11 1 L13 4 L11 5 Q11 12 5 11 L-2 7Z" fill="${skin}"/>
+      <path d="M-6 4 Q-2 5 4 -5 L11 -3 Q9 -11 -1 -10Z" fill="${navy}"/>
+      <circle cy="4" r="2.5" fill="${skin}"/><circle cx="8" cy="1" r="1" fill="${navy}"/>
+    </g>`;
+  }
+  function athleteTop([x, y], [hx, hy]) {
+    const angle = (Math.atan2(hy - y, hx - x) * 180) / Math.PI - 90;
+    const len = Math.hypot(hy - y, hx - x);
+    return `<g transform="translate(${x} ${y}) rotate(${angle}) scale(1 ${len / 40})">
+      <path d="M-8 0 Q-6 -10 4 -7 Q11 -3 10 9 Q5 23 9 34 L-9 34 Q-5 22 -8 0" fill="${shirt}"/>
+      <path d="M-9 32 L9 32 Q13 49 0 49 Q-12 49 -9 32" fill="${navy}"/>
+      <path d="M-9 31 H9" stroke="${aqua}" stroke-width="3"/>
+    </g>`;
+  }
+  function frame({ pose, gear }, end, female, mid = false) {
     let head = [70, 26],
       s = [70, 43],
       h = [70, 82],
@@ -163,7 +183,8 @@ const exercises = (() => {
       front = "",
       load = gear,
       face = [6, 2];
-    const choose = (a, b) => (end ? b : a);
+    const choose = (a, b, c) =>
+      mid ? c || a.map((v, i) => (v + b[i]) / 2) : end ? b : a;
     const stand = (x = 140) =>
       line(
         [
@@ -222,13 +243,17 @@ const exercises = (() => {
         head = [80, 21];
         s = [78, 38];
         h = [74, 76];
-        k = choose([90, 98], [66, 103]);
-        f = choose([99, 129], [43, 125]);
+        k = choose([90, 98], [66, 103], [77, 102]);
+        f = choose([99, 129], [43, 125], [73, 130]);
         e = choose([63, 58], [88, 60]);
         w = choose([84, 67], [107, 48]);
         back +=
           line(
-            [h, choose([66, 103], [90, 98]), choose([43, 125], [99, 129])],
+            [
+              h,
+              choose([66, 103], [90, 98], [92, 97]),
+              choose([43, 125], [99, 129], [66, 116]),
+            ],
             steel,
             10,
           ) +
@@ -256,8 +281,8 @@ const exercises = (() => {
         h = [94, 84];
         k = [124, 90];
         f = [124, 134];
-        e = choose([78, 97], [54, 60]);
-        w = choose([78, 73], [55, 36]);
+        e = choose([78, 97], [54, 60], [77, 78]);
+        w = choose([78, 73], [55, 36], [66, 56]);
         break;
       case "chest":
       case "extension":
@@ -277,13 +302,13 @@ const exercises = (() => {
         k = [93, 86];
         f = [95, 126];
         if (pose === "chest") {
-          e = choose([64, 68], [84, 48]);
+          e = choose([64, 68], [84, 48], [77, 62]);
           w = choose([84, 51], [107, 48]);
           back += line([[48, 34], [51, 13], [w[0], 13], w], steel, 4);
         } else {
           e = [63, 69];
           w = [74, 84];
-          if (end) f = [132, 86];
+          f = choose(f, [132, 86], [121, 114]);
           back += line([[78, 90], k, f], steel, 6);
           front = dot(shift(f, 1, -4), 8);
         }
@@ -297,7 +322,7 @@ const exercises = (() => {
         h = plank ? [88, 114] : choose([86, 103], [85, 119]);
         k = [115, 122];
         f = [140, 134];
-        e = plank ? [44, 135] : choose([42, 111], [60, 121]);
+        e = plank ? [44, 135] : choose([42, 111], [60, 121], [57, 117]);
         w = plank ? [15, 135] : [42, 135];
         break;
       }
@@ -314,10 +339,23 @@ const exercises = (() => {
           f = [64, 134];
           e = [s[0], s[1] + 22];
           w = [s[0], s[1] + 45];
+          if (mid && pose === "row") {
+            e = [69, 76];
+            w = [75, 96];
+          }
           if (pose === "row" && end) {
             e = [59, 58];
             w = [68, 81];
           }
+        }
+        if (mid && pose !== "row") {
+          head = [89, 36];
+          s = [78, 49];
+          h = [57, 83];
+          k = [73, 107];
+          f = [67, 134];
+          e = [77, 71];
+          w = [76, 94];
         }
         break;
       }
@@ -328,7 +366,7 @@ const exercises = (() => {
         h = [54, 85];
         k = [89, 93];
         f = [122, 109];
-        e = choose([74, 54], [35, 68]);
+        e = choose([74, 54], [35, 68], [59, 72]);
         w = choose([98, 60], [60, 70]);
         if (gear === band) back += line([f, w], aqua, 3);
         else back += stand() + line([[140, 85], w], steel, 2);
@@ -337,7 +375,9 @@ const exercises = (() => {
       case "tri": {
         const curl = pose === "curl";
         e = [73, 65];
-        w = curl ? choose([77, 88], [87, 46]) : choose([96, 65], [80, 88]);
+        w = curl
+          ? choose([77, 88], [87, 46], [97, 66])
+          : choose([96, 65], [80, 88], [92, 79]);
         if (gear === band && curl) back += line([f, w], aqua, 3);
         else if (gear !== bar && gear !== db)
           back +=
@@ -348,12 +388,19 @@ const exercises = (() => {
       case "squat":
       case "thruster": {
         const down = pose === "squat" ? end : !end;
+        f = [76, 134];
         if (down) {
           head = [79, 52];
           s = [69, 67];
           h = [49, 99];
           k = [88, 102];
           f = [78, 134];
+        }
+        if (mid) {
+          head = [75, 36];
+          s = [69, 52];
+          h = [57, 88];
+          k = [84, 106];
         }
         if (gear === bar) {
           e = shift(s, 12, 20);
@@ -383,7 +430,7 @@ const exercises = (() => {
         h = [56, 110];
         e = [39, 97];
         w = [51, 111];
-        k = choose([58, 70], [81, 82]);
+        k = choose([58, 70], [81, 82], [68, 72]);
         f = choose([95, 64], [109, 51]);
         back =
           line(
@@ -409,9 +456,9 @@ const exercises = (() => {
       case "crunch": {
         const up = pose === "crunch" && end;
         face = [3, -5];
-        head = up ? [36, 86] : [22, 125];
-        s = up ? [44, 103] : [41, 126];
-        h = pose === "bridge" && end ? [78, 103] : [82, 126];
+        head = mid && pose === "crunch" ? [26, 103] : up ? [36, 86] : [22, 125];
+        s = mid && pose === "crunch" ? [41, 115] : up ? [44, 103] : [41, 126];
+        h = pose === "bridge" ? choose([82, 126], [78, 103]) : [82, 126];
         k = [110, 91];
         f = [128, 134];
         if (pose === "bridge") {
@@ -439,7 +486,18 @@ const exercises = (() => {
           line([h, [64, 106], [66, 134]], steel, 10);
         break;
       case "raise":
+        if (mid) {
+          head = [70, 22];
+          s = [70, 39];
+          h = [70, 78];
+          k = [72, 104];
+          f = [70, 130];
+          e = [74, 60];
+          w = [81, 80];
+        }
         if (end) {
+          e = [74, 55];
+          w = [81, 75];
           head = [70, 17];
           s = [70, 34];
           h = [70, 73];
@@ -448,7 +506,7 @@ const exercises = (() => {
         }
         break;
       default:
-        return upright(pose, gear, end);
+        return upright(pose, gear, end, female, mid);
     }
     return (
       back +
@@ -456,10 +514,12 @@ const exercises = (() => {
       line([k, f], navy, 10) +
       line([f, shift(f, 10, pose === "raise" && end ? 10 : 1)], navy, 7) +
       line([s, head], skin, 8) +
-      line([s, h], shirt, 19) +
-      line([shift(s, -4, 0), shift(h, -4, 0)], "#126980", 5) +
-      dot(head, 10, navy) +
-      dot(shift(head, ...face), 7, skin) +
+      (female
+        ? athleteTop(s, h) + athleteHead(head, face)
+        : line([s, h], shirt, 19) +
+          line([shift(s, -4, 0), shift(h, -4, 0)], "#126980", 5) +
+          dot(head, 10, navy) +
+          dot(shift(head, ...face), 7, skin)) +
       line([s, e, w], skin, 7) +
       line([s, [(s[0] + e[0]) / 2, (s[1] + e[1]) / 2]], shirt, 11) +
       dot(w, 4, skin) +
@@ -467,33 +527,43 @@ const exercises = (() => {
       front
     );
   }
-  function upright(pose, gear, end) {
+  function upright(pose, gear, end, female, mid) {
     const rope = pose === "rope",
       pull = pose === "pull",
       chin = pose === "chin",
       lateral = pose === "lateral",
       press = pose === "press";
-    const y = rope
-      ? end
-        ? 34
-        : 43
-      : pull
+    const y = mid
+      ? rope
+        ? 39
+        : pull
+          ? 52
+          : chin
+            ? 41
+            : press
+              ? 59
+              : 42
+      : rope
         ? end
-          ? 46
-          : 58
-        : chin
+          ? 34
+          : 43
+        : pull
           ? end
-            ? 23
-            : 59
-          : press
-            ? 59
-            : 42;
+            ? 46
+            : 58
+          : chin
+            ? end
+              ? 23
+              : 59
+            : press
+              ? 59
+              : 42;
     const h = [80, y + 34];
     let back = pull
       ? line(
           [
             [80, 10],
-            [80, end ? 48 : 11],
+            [80, mid ? 29 : end ? 48 : 11],
           ],
           steel,
           3,
@@ -522,27 +592,36 @@ const exercises = (() => {
       const pt = (x, dy) => [80 + d * x, y + dy],
         s = pt(12, 0),
         f = pt(13, rope ? 91 : chin ? 74 : pull ? 76 : 134 - y);
-      const e = rope
-        ? pt(22, 19)
-        : lateral
-          ? end
-            ? pt(35, 0)
-            : pt(18, 22)
-          : end === press
-            ? pt(24, -20)
-            : pt(36, pull ? 20 : 13);
-      const w =
-        pull && end
-          ? pt(32, 2)
+      const e =
+        mid && !rope
+          ? lateral
+            ? pt(29, 16)
+            : pt(36, 0)
           : rope
-            ? pt(41, 25)
+            ? pt(22, 19)
             : lateral
               ? end
-                ? pt(58, 1)
-                : pt(20, 44)
+                ? pt(35, 0)
+                : pt(18, 22)
               : end === press
-                ? pt(32, -44)
-                : pt(32, -7);
+                ? pt(24, -20)
+                : pt(36, pull ? 20 : 13);
+      const w =
+        mid && !rope
+          ? lateral
+            ? pt(45, 31)
+            : pt(32, chin ? -26 : -23)
+          : pull && end
+            ? pt(32, 2)
+            : rope
+              ? pt(41, 25)
+              : lateral
+                ? end
+                  ? pt(58, 1)
+                  : pt(20, 44)
+                : end === press
+                  ? pt(32, -44)
+                  : pt(32, -7);
       if (gear === band) back += line([w, f], aqua, 3);
       const knee = pt(pull ? 24 : 10, (f[1] - y + 34) / 2);
       legs +=
@@ -577,7 +656,7 @@ const exercises = (() => {
       }
     }
     if (rope)
-      back += `<path d="M39 ${y + 25} C 10 ${end ? 172 : -20} 150 ${end ? 168 : -20} 121 ${y + 25}" fill="none" stroke="${aqua}" stroke-width="3"/>`;
+      back += `<path d="M39 ${y + 25} C 10 ${mid ? 92 : end ? 172 : -20} 150 ${mid ? 102 : end ? 168 : -20} 121 ${y + 25}" fill="none" stroke="${aqua}" stroke-width="3"/>`;
     return (
       back +
       legs +
@@ -589,32 +668,47 @@ const exercises = (() => {
         skin,
         9,
       ) +
-      dot([80, y - 18], 11, navy) +
-      dot([80, y - 14], 8, skin) +
-      `<path d="M64 ${y - 4} q16 -5 32 0 l-5 36 h-22Z" fill="${shirt}"/>` +
+      (female
+        ? `<g transform="translate(80 ${y})">
+      <path d="M-9 -22 Q-20 -25 -17 -11 L-21 2 Q-9 1 -10 -9Z" fill="${navy}"/>
+      <circle cy="-17" r="11" fill="${navy}"/>
+      <path d="M-8 -17 L-3 -23 Q1 -19 8 -18 Q8 -6 0 -5 Q-8 -6 -8 -17" fill="${skin}"/>
+      <path d="M-15 -3 L-6 -5 Q0 3 6 -5 L15 -3 Q8 13 13 32 H-13 Q-8 13 -15 -3Z" fill="${shirt}"/>
+      <path d="M-13 32 H13 L11 37 H-11Z" fill="${navy}"/>
+      <path d="M-13 30 H13" stroke="${aqua}" stroke-width="3"/></g>`
+        : dot([80, y - 18], 11, navy) +
+          dot([80, y - 14], 8, skin) +
+          `<path d="M64 ${y - 4} q16 -5 32 0 l-5 36 h-22Z" fill="${shirt}"/>`) +
       arms +
       load
     );
   }
-  function guide(item) {
+  function guide(item, female = false) {
     if (!item) return "";
     const still = item.pose === "plank";
-    return `<div class="technique" role="img" aria-label="${item.name} · ${still ? "Posición" : "Inicio y final"}">${(still
-      ? [false]
-      : [false, true]
-    )
-      .map(
-        (end) =>
-          `<div><svg aria-hidden="true" viewBox="0 0 160 145">${line(
-            [
-              [9, 139],
-              [151, 139],
-            ],
-            "#cadde5",
-            2,
-          )}${frame(item, end)}</svg>${still ? "Mantener" : end ? "Final" : "Inicio"}</div>`,
-      )
-      .join("")}</div>`;
+    const paused = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    const label = (female ? "Mujer · " : "") + item.name;
+    const art = `<svg aria-hidden="true" viewBox="0 -7 160 152">${line(
+      [
+        [9, 139],
+        [151, 139],
+      ],
+      "#cadde5",
+      2,
+    )}${Array.from({ length: still ? 1 : 3 }, (_, i) => `<g class="pose">${frame(item, i === 2, female, i === 1)}</g>`).join("")}</svg>`;
+    return still
+      ? `<div class="technique" role="img" aria-label="${label} · Mantener">${art}Mantener</div>`
+      : `<button class="technique" type="button" data-act="motion" aria-label="${label} · Pausar animación" aria-pressed="${paused}">${art}</button>`;
   }
-  return { catalog, match, guide };
+  return {
+    catalog,
+    match,
+    guide,
+    thumbnail: (item, female) =>
+      item
+        ? `<svg class="liftFigure" viewBox="0 -7 160 152" role="img" aria-label="${female ? "Mujer · " : ""}${item.name}">${frame(item, true, female)}</svg>`
+        : "",
+  };
 })();

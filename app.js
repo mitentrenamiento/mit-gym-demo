@@ -110,7 +110,7 @@ function example() {
     "Press militar",
     "Plancha abdominal",
   ];
-  return {
+  const data = {
     coach: false,
     people: ["Franco Díaz", "Sofía Ruiz"].map((name, i) => ({
       name,
@@ -163,6 +163,41 @@ function example() {
       },
     ],
   };
+  const sofia = data.people[1];
+  sofia.profile = {
+    sex: "Femenino",
+    goal: "Aumentar la fuerza",
+    age: 29,
+    height: 165,
+    weight: 68.5,
+    created: date(-28),
+    since: date(-28),
+    bench: 40,
+    target: 70,
+  };
+  sofia.workouts = {};
+  const items = sofia.plans[0].items.slice(0, 2);
+  [40, 43, 47, 50, 52.5, 50, 55, 60].forEach((kg, i) => {
+    const token = "demo-fuerza" + date(4 * i - 28);
+    sofia.done.push(token);
+    sofia.workouts[token] = {
+      title: "Fuerza",
+      items,
+      rows: [
+        [
+          [8, kg - 5],
+          [8, kg],
+          [7, kg],
+        ],
+        [
+          [9, kg - 10],
+          [9, kg - 5],
+          [8, kg - 5],
+        ],
+      ],
+    };
+  });
+  return data;
 }
 const publicDemo = document.documentElement.hasAttribute("data-demo");
 const cloud = document.querySelector('meta[name="mit-supabase"]');
@@ -548,6 +583,73 @@ function activityCalendar() {
     }</div>
   </section>`;
 }
+const femaleFigure = () => person?.profile?.sex === "Femenino";
+let liftChoice;
+function strengthPanel() {
+  const groups = new Map();
+  for (const token of person.done) {
+    const session = person.workouts?.[token];
+    if (!session) continue;
+    const day = token.slice(-10);
+    if (!/^\d{4}-\d\d-\d\d$/.test(day)) continue;
+    session.items.forEach((m, i) => {
+      const illustration = exercises.match(m);
+      const label = [m.name.trim(), m.equipment || illustration?.equipment]
+        .filter(Boolean)
+        .join(" · ");
+      const id = label.toLocaleLowerCase("es-AR");
+      for (const [quantity, kg] of session.rows[i]) {
+        if (!Number.isFinite(kg) || kg <= 0 || quantity === 0) continue;
+        if (!groups.has(id))
+          groups.set(id, { label, illustration, days: new Map() });
+        const days = groups.get(id).days;
+        if (!days.has(day) || kg > days.get(day).kg)
+          days.set(day, { day, kg, quantity, unit: doseUnit(m) });
+      }
+    });
+  }
+  const title = "<h2>Fuerza por ejercicio</h2>";
+  if (!groups.size)
+    return `<section class="strength">${title}<small>Al completar una rutina con kilos registrados, vas a ver acá la carga máxima de cada día.</small></section>`;
+  const options = [...groups.values()].sort((a, b) =>
+    a.label.localeCompare(b.label, "es"),
+  );
+  const lift = options.find((x) => x.label === liftChoice) || options[0];
+  const data = [...lift.days.values()].sort((a, b) =>
+    a.day.localeCompare(b.day),
+  );
+  const series = data.slice(-8);
+  const last = series.at(-1);
+  const best = data.reduce((v, p) => Math.max(v, p.kg), 0);
+  const max = Math.max(...series.map((x) => x.kg)),
+    min = Math.min(...series.map((x) => x.kg));
+  const pad = Math.max(1, (max - min) * 0.2),
+    low = Math.max(0, min - pad),
+    high = max + pad;
+  const pts = series.map(({ kg }, i) => [
+    series.length === 1 ? 50 : (i * 100) / (series.length - 1),
+    (100 * (high - kg)) / (high - low),
+  ]);
+  const desc = (p) =>
+    pretty(p.kg) +
+    " kg" +
+    (p.quantity ? " · " + pretty(p.quantity) + " " + p.unit : "");
+  return `<section class="strength">${title}
+ <select aria-label="Ejercicio de fuerza" id="liftChoice">${options.map((o) => `<option ${o === lift ? "selected" : ""}>${esc(o.label)}</option>`).join("")}</select>
+ <div class="liftHead"><div><small>Última carga máxima · ${fmt(last.day)}</small><strong>${desc(last)}</strong><small>Mejor marca personal · ${pretty(best)} kg</small></div>${exercises.thumbnail(lift.illustration, femaleFigure())}</div>
+ <div class="liftPlot" role="img" aria-label="Peso máximo por día en kilos. ${series.map((p) => fmt(p.day) + " " + p.kg).join(", ")}">
+ <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0H100 M0 50H100 M0 100H100" stroke="#dce5ea" fill="none" vector-effect="non-scaling-stroke"/><polyline points="${pts.map((p) => p.join(",")).join(" ")}" stroke="#087799" stroke-width="3" fill="none" vector-effect="non-scaling-stroke"/></svg>
+ ${pts.map(([x, y], i) => `<span style="left:${x}%;top:${y}%"><b>${pretty(series[i].kg)}</b></span>`).join("")}</div>
+ <div class="liftAxis"><small>${fmt(series[0].day)}</small><small>${series.length > 1 ? fmt(last.day) : "Primera carga"}</small></div>
+ <small>${series.length === 1 ? "Completá otro día para ver la curva." : "Máximo diario en kg · Últimos " + series.length + " días con carga"}</small>
+ <details><summary>Ver historial completo</summary>${data
+   .reverse()
+   .map(
+     (p) =>
+       `<p>${fmt(p.day, { day: "numeric", month: "short", year: "numeric" })} · ${desc(p)}</p>`,
+   )
+   .join("")}</details></section>`;
+}
 function chart() {
   const logs = person.logs
     .filter((l) => l.metric === metric)
@@ -575,7 +677,7 @@ function chart() {
 <div class="plot">${[0, 1, 2, 3, 4].map((i) => `<div style="top:${i * 25}%"><span>${+(max - (i * (max - min)) / 4).toFixed(1)}</span></div>`).join("")}<svg viewBox="0 0 100 100" preserveAspectRatio="none"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#17698b" stop-opacity=".27"/><stop offset="1" stop-color="#17698b" stop-opacity="0"/></linearGradient></defs><path fill="url(#fade)" d="${path} L${xy.at(-1)[0]} 100 H0Z"/><path d="${path}" fill="none" stroke="#054768" stroke-width="3" vector-effect="non-scaling-stroke"/></svg>${xy.map(([x, y], i) => `<button aria-label="${fmt(points[i].date)} ${vals[i]} ${unit(metric)}" data-act="point:${points[i].date}" style="left:${x}%;top:${y}%"></button>${(i % Math.ceil(vals.length / 5) === 0 && x < 91) || i === vals.length - 1 ? `<label style="left:${x}%">${fmt(points[i].date)}</label>` : ""}`).join("")}</div>`
   }</section>${
     page
-      ? `${activityCalendar()}<section><h2>Historial</h2>${logs
+      ? `${strengthPanel()}${activityCalendar()}<section><h2>Historial</h2>${logs
           .reverse()
           .map(
             (l) =>
@@ -1091,6 +1193,7 @@ function popup(title, body, submit, saveLabel = "Guardar") {
   };
   lucide.createIcons();
   modal.showModal();
+
   modal.scrollTop = 0;
 }
 const field = (label, name, v = "", type = "text", attr = "") =>
@@ -1300,7 +1403,7 @@ function moveFields(m) {
       ? ""
       : field("Nombre del ejercicio", "name", m.name) +
         `<label>Imagen de referencia<select name="reference">${guideOptions(catalog, illustration?.id, "Automática si coincide el nombre")}</select></label>`) +
-    `<div class="preview">${guide(illustration)}</div>`
+    `<div class="preview">${guide(illustration, femaleFigure())}</div>`
   );
 }
 const move = (
@@ -1317,6 +1420,7 @@ function changeExercise(target) {
   if (target.name === "reference") {
     box.querySelector(".preview").innerHTML = guide(
       catalog.find((x) => x.id === target.value),
+      femaleFigure(),
     );
     return;
   }
@@ -1609,7 +1713,7 @@ function workoutItem(m, i, done, editable) {
       : "";
   return `<div class="workItem"><label><span class="count">${i + 1}</span><strong>${esc(m.name)}</strong>${managing() ? "" : `<input type="checkbox" ${done ? "disabled" : "required"} aria-label="Completar ${esc(m.name)}" ${done ? "checked" : ""}>`}</label>
  ${tags.length ? `<small>${tags.join(" · ")}</small>` : ""}<div class="prescription"><b>${+m.sets} ${+m.sets === 1 ? "serie" : "series"} × ${esc(reps)}</b>${weight}</div>
- ${exercises.guide(illustration)}${illustration && illustration.name !== m.name ? `<small>Referencia · ${illustration.name}</small>` : ""}${editable ? setFields(m) : ""}</div>`;
+ ${exercises.guide(illustration, femaleFigure())}${illustration && illustration.name !== m.name ? `<small>Referencia · ${illustration.name}</small>` : ""}${editable ? setFields(m) : ""}</div>`;
 }
 function update(collection, item, id) {
   return save(
@@ -1625,6 +1729,13 @@ async function act(action, el) {
     p = person?.plans.find((x) => x.id === id),
     c = state.classes.find((x) => x.id === id),
     n = state.news.find((x) => x.id === id);
+  if (a === "motion") {
+    el.setAttribute(
+      "aria-pressed",
+      String(el.getAttribute("aria-pressed") !== "true"),
+    );
+    return;
+  }
   if (a.startsWith("fee")) return feeAction(a, id);
   switch (a) {
     case "gym":
@@ -1924,6 +2035,10 @@ document.onchange = (e) => {
     selected = e.target.value;
     chooseMetric(state.people.find((p) => p.id === selected));
     planIndex = 0;
+    render();
+  }
+  if (e.target.id === "liftChoice") {
+    liftChoice = e.target.value;
     render();
   }
   if (e.target.id === "metric") {
