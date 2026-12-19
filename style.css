@@ -1196,3 +1196,64 @@ html[data-demo] footer {
     background: white;
   }
 }
+
+.gymButton {
+  margin: 12px 0 18px;
+}
+.inventory fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  margin: 14px 0;
+}
+.inventory legend {
+  font-weight: 800;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.inventory fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0;
+  border-radius: 10px;
+  padding: 10px;
+  background: #f2f5f7;
+  color: #45667a;
+  cursor: pointer;
+}
+.inventory fieldset label:has(:checked) {
+  background: #e0eff6;
+  color: var(--brand);
+  font-weight: 700;
+}
+.inventory fieldset input {
+  margin: 0;
+  flex: none;
+}
+.inventory p,
+.unavailable {
+  padding: 12px;
+  border-radius: 10px;
+  color: #275474;
+  background: #ecf5f9;
+  font-size: 13px;
+}
+.unavailable {
+  background: #fff2ce;
+  color: #724400;
+}
+.inventory .head {
+  gap: 0;
+  margin: 0;
+}
+.inventory .link {
+  padding: 8px 2px;
+}
+@media (min-width: 480px) {
+  .inventory fieldset {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+  }
+}

@@ -1,4 +1,4 @@
-const name = "mit-8";
+const name = "mit-9";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     caches

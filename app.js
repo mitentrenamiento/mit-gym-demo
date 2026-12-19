@@ -189,7 +189,7 @@ async function save(action, data) {
       });
     else if (action === "reserve")
       reserve(state.classes.find((c) => c.id === data));
-    else if (["hours", "classes", "news"].includes(action))
+    else if (["equipment", "hours", "classes", "news"].includes(action))
       state[action] = data;
     else person[action] = data;
     localStorage.demoMIT = JSON.stringify(state);
@@ -540,7 +540,7 @@ function render() {
       ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", self ? "" : "chosen")}</div>`
       : "";
   const plans = () =>
-    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + date()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${gymButton()}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + date()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
     `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && state.news.some((n) => !person.read.includes(n.id)) ? '<i class="new"></i>' : ""}${btn(
       "account",
@@ -591,21 +591,112 @@ const guideOptions = (entries, selected, placeholder) =>
         `<option value="${x.id}" ${selected === x.id ? "selected" : ""}>${x.name}</option>`,
     )
     .join("");
+const equipmentGroups = {
+  "Máquinas y bancos": [
+    "Banco",
+    "Máquina de pecho",
+    "Prensa de piernas",
+    "Máquina de extensión",
+    "Caminadora",
+  ],
+  Poleas: ["Polea alta", "Polea baja"],
+  "Barras y pesos": ["Barra", "Barra fija", "Mancuernas", "Pesa rusa"],
+  Accesorios: [
+    "Elásticos",
+    "Balón medicinal (bola pesada)",
+    "Soga para saltar",
+  ],
+};
+const inventory = Object.values(equipmentGroups).flat();
+const requirements = new Map([
+  ["Sin máquina · Peso corporal", []],
+  ["Banco y barra", ["Banco", "Barra"]],
+  ["Banco y mancuernas", ["Banco", "Mancuernas"]],
+  ["Polea", ["Polea baja"]],
+]);
+function equipmentAvailable(name) {
+  if (!name || state.equipment == null) return true;
+  return (requirements.get(name) || [name]).every((item) =>
+    state.equipment.includes(item),
+  );
+}
+const gymCatalog = () =>
+  exercises.catalog.filter((x) => equipmentAvailable(x.equipment));
+const gymButton = () =>
+  isTrainer()
+    ? btn("gym", "Configurar gimnasio", "settings", "soft gymButton")
+    : "";
+function configureGym() {
+  if (!isTrainer()) return;
+  const enabled = state.equipment ?? inventory;
+  const extra = enabled.filter((name) => !inventory.includes(name));
+  const groups = Object.entries(equipmentGroups)
+    .map(
+      ([label, names]) =>
+        `<fieldset><legend>${label}</legend>${names.map((name) => `<label><input type="checkbox" name="available" value="${esc(name)}" ${enabled.includes(name) ? "checked" : ""}>${esc(name)}</label>`).join("")}</fieldset>`,
+    )
+    .join("");
+  popup(
+    "Configurar gimnasio",
+    `<p>Marcá lo que tenés en el gimnasio. La selección se aplica a los planes nuevos y a los ejercicios que agregues.</p><div class="inventory">
+ <div class="head">${btn("allGear", "Marcar todo", "check-check", "link")}${btn("noGear", "Desmarcar todo", "", "link")}</div>
+ ${groups}
+ <label>Otros equipos<input name="extra" placeholder="Ej. Bicicleta, remo" value="${esc(extra.join(", "))}"><small>Separá los nombres con comas.</small></label>
+ <p>Los ejercicios con peso corporal siempre están disponibles. Los planes ya asignados se conservan.</p></div>`,
+    async (_, form) => {
+      const data = new FormData(form);
+      const extras = data
+        .get("extra")
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+      const reserved = [
+        ...inventory,
+        ...requirements.keys(),
+        "Otro material",
+      ].map((x) => x.toLowerCase());
+      if (extras.some((x) => reserved.includes(x.toLowerCase())))
+        throw Error(
+          "Usá las casillas para seleccionar los equipos del catálogo.",
+        );
+      const items = [...new Set([...data.getAll("available"), ...extras])];
+      if (items.length > 100 || items.some((x) => x.length > 60))
+        throw Error(
+          "Usá hasta 100 equipos con nombres de hasta 60 caracteres.",
+        );
+      await save("equipment", items);
+    },
+    "Guardar configuración",
+  );
+}
 function moveFields(m) {
-  const { catalog, match, guide } = exercises,
+  const { match, guide } = exercises,
+    catalog = gymCatalog(),
     illustration = match(m);
   const muscle = m.muscle ?? illustration?.muscle ?? "",
     equipment = m.equipment ?? illustration?.equipment ?? "";
+  const unavailable =
+    !equipmentAvailable(equipment) ||
+    (illustration && !catalog.includes(illustration));
+  if (illustration && !catalog.includes(illustration))
+    catalog.push(illustration);
+  const extras = (state.equipment ?? []).filter((x) => !inventory.includes(x));
   const group = catalog.filter((x) => !muscle || x.muscle === muscle);
   const list = group.filter((x) => !equipment || x.equipment === equipment);
   const preset =
     illustration && list.includes(illustration) && m.name === illustration.name;
-  const other = equipment && !catalog.some((x) => x.equipment === equipment);
+  const other =
+    equipment &&
+    !extras.includes(equipment) &&
+    !catalog.some((x) => x.equipment === equipment);
   return (
+    (unavailable
+      ? '<p class="unavailable">Este ejercicio usa material que ya no figura en el gimnasio. Podés conservarlo o elegir otro.</p>'
+      : "") +
     choices(
       "Músculo o grupo muscular",
       "muscle",
-      [...catalog.map((x) => x.muscle), "Otro"],
+      [...exercises.catalog.map((x) => x.muscle), "Otro"],
       muscle,
       "Todos los grupos",
     ) +
@@ -615,6 +706,7 @@ function moveFields(m) {
       [
         ...group.map((x) => x.equipment),
         ...catalog.map((x) => x.equipment),
+        ...extras,
         "Otro material",
       ],
       other ? "Otro material" : equipment,
@@ -644,7 +736,8 @@ function changeExercise(target) {
   if (!box) return;
   const value = (name) =>
     box.querySelector('[name="' + name + '"]')?.value || "";
-  const { catalog, guide } = exercises;
+  const { guide } = exercises,
+    catalog = gymCatalog();
   if (target.name === "reference") {
     box.querySelector(".preview").innerHTML = guide(
       catalog.find((x) => x.id === target.value),
@@ -688,7 +781,10 @@ function readExercise(row) {
     throw Error("Completá el nombre y las repeticiones de cada ejercicio.");
   const muscle = value("muscle"),
     equipment = value("material") || value("equipment");
-  const matched = preset || exercises.match({ name });
+  const candidate = exercises.match({ name });
+  const matched =
+    preset ||
+    (candidate && equipmentAvailable(candidate.equipment) ? candidate : null);
   const inferred =
     matched &&
     (!muscle || muscle === matched.muscle) &&
@@ -737,6 +833,14 @@ async function act(action, el) {
     c = state.classes.find((x) => x.id === id),
     n = state.news.find((x) => x.id === id);
   switch (a) {
+    case "gym":
+      return configureGym();
+    case "allGear":
+    case "noGear":
+      modal
+        .querySelectorAll("[name=available]")
+        .forEach((x) => (x.checked = a === "allGear"));
+      return;
     case "hours":
       return editHours();
     case "copyHours":
@@ -754,7 +858,7 @@ async function act(action, el) {
           : state.coach
             ? "Entrenador"
             : person.name,
-        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : btn("login", "Ingresar con clave", "key-round", "primary")}`,
+        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${gymButton()}${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : btn("login", "Ingresar con clave", "key-round", "primary")}`,
       );
     case "login":
       if (publicDemo) return;

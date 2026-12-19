@@ -84,6 +84,7 @@ const exercises = (() => {
       "Sentadilla y press con balón",
       "thruster",
     ],
+    ["walk", "Cuerpo completo", "Caminadora", "Caminata en cinta", "walk"],
     ["dead", "Cuerpo completo", bar, "Peso muerto", "dead"],
     ["deadKB", "Cuerpo completo", kb, "Peso muerto con pesa rusa", "dead"],
   ].map(([id, muscle, equipment, name, pose, gear = equipment]) => ({
@@ -198,6 +199,45 @@ const exercises = (() => {
         8,
       );
     switch (pose) {
+      case "walk":
+        back =
+          line(
+            [
+              [21, 136],
+              [128, 136],
+              [128, 57],
+              [112, 47],
+            ],
+            steel,
+            7,
+          ) +
+          line(
+            [
+              [115, 66],
+              [140, 66],
+            ],
+            navy,
+            5,
+          );
+        head = [80, 21];
+        s = [78, 38];
+        h = [74, 76];
+        k = choose([90, 98], [66, 103]);
+        f = choose([99, 129], [43, 125]);
+        e = choose([63, 58], [88, 60]);
+        w = choose([84, 67], [107, 48]);
+        back +=
+          line(
+            [h, choose([66, 103], [90, 98]), choose([43, 125], [99, 129])],
+            steel,
+            10,
+          ) +
+          line(
+            [s, choose([88, 60], [63, 58]), choose([107, 48], [84, 67])],
+            steel,
+            7,
+          );
+        break;
       case "bench":
         back =
           seat(44, 99) +
