@@ -294,6 +294,18 @@ async function exchange(url, options) {
     clearTimeout(timeout);
   }
 }
+async function staffAccess(value) {
+  const password = value.trim();
+  if (!cloud || password.length >= 32) return password;
+  if (password.length < 10) throw Error("Revisá la clave de MIT.");
+  const utf8 = new TextEncoder();
+  const material = await crypto.subtle.importKey("raw", utf8.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({
+    name: "PBKDF2", hash: "SHA-256", iterations: 600000,
+    salt: utf8.encode("MIT-staff-v1:" + cloud.content)
+  }, material, 256);
+  return Array.from(new Uint8Array(bits), n => n.toString(16).padStart(2, "0")).join("");
+}
 async function request(body = {}, auth = key) {
   if (publicDemo) throw Error("Demo sin conexión al servidor");
   const { r, result } = cloud
@@ -3024,13 +3036,14 @@ async function act(action, el) {
       if (publicDemo) return;
       return popup(
         "Acceso con clave de MIT",
-        field("Clave personal", "key", "", "password"),
+        field("Clave personal", "key", "", "password", 'autocomplete="current-password" autocapitalize="none"'),
         async (d) => {
-          state = await request({}, d.key.trim());
+          const token = await staffAccess(d.key);
+          state = await request({}, token);
           studentPanel = isTrainer();
           focusGroup = "";
           planIndex = 0;
-          key = d.key.trim();
+          key = token;
           localStorage.setItem(sessionKey, key);
           page = 0;
           selected = null;
