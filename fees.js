@@ -50,6 +50,10 @@ const fees = (() => {
     return { rate, paid, status, cents: paid?.cents || rate?.cents || 0 };
   }
   // Una cuota corresponde a un período. Su cobro puede registrarse después.
+  const activityDates = (p) => [
+    ...Object.keys(p.attendance || {}),
+    ...(p.done || []).map((x) => x.slice(-10)),
+  ];
   function report(list, people, month, day = today()) {
     const currentMonth = day.slice(0, 7),
       future = month > currentMonth;
@@ -90,8 +94,7 @@ const fees = (() => {
         month,
       );
       const trained = new Set(
-        (p.done || [])
-          .map((x) => x.slice(-10))
+        activityDates(p)
           .filter((x) => /^\d{4}-\d\d-\d\d$/.test(x) && x <= day)
           .map((x) => x.slice(0, 7)),
       );
@@ -231,6 +234,35 @@ const fees = (() => {
     }).format(new Date());
     return { time, slot: slot?.id ?? null };
   }
+  function visitsInWeek(attendance, d) {
+    const from = monday(d), end = plus(from, 7);
+    return Object.entries(attendance || {}).filter(([date]) => date >= from && date < end);
+  }
+  function limitReached(list, id, attendance, d) {
+    const month = (d > today() ? today() : d).slice(0, 7);
+    const limit = quota(due(list, id, month).rate?.plan);
+    return !!limit && visitsInWeek(attendance, d).length >= limit;
+  }
+  function startVisit(state, student, d) {
+    const { id } = student;
+    student.attendance ??= {};
+    if (student.attendance[d]) return student.attendance[d];
+    const mark = presence(state.classes, id, d);
+    const visits = { ...student.attendance, [d]: mark };
+    if (limitReached(state.billing || [], id, visits, d)) {
+      const later = mine(state.classes, id, d).filter((c) => c.date > d);
+      let classes = state.classes;
+      for (const c of later)
+        classes = changeTurn(classes, state.billing, id, ["skip", c.id, c.date]);
+      if (later.length) {
+        state.classes = classes;
+        mark.released = later.map(({ date, time }) => ({ date, time }));
+        if (state.rev != null) state.rev++;
+      }
+    }
+    student.attendance[d] = mark;
+    return mark;
+  }
   function capacity(c) {
     const rows = roster(c);
     if (
@@ -274,7 +306,13 @@ const fees = (() => {
     id,
     [op, target, d, old, when],
     coach = false,
+    attendance = {},
   ) {
+    if (!coach && ["book", "move", "once"].includes(op)) {
+      if (attendance[d]) throw Error("Ya registraste asistencia ese día.");
+      if (limitReached(list, id, attendance, d))
+        throw Error("Ya completaste las asistencias de esta semana.");
+    }
     const result = structuredClone(classes);
     function find(k, date) {
       const c = result.find((x) => x.id === k);
@@ -392,7 +430,9 @@ const fees = (() => {
     occurs,
     roster,
     attending,
-    presence,
+    startVisit,
+    visitsInWeek,
+    limitReached,
     mine,
     capacity,
     checkWeek,
@@ -402,6 +442,7 @@ const fees = (() => {
     methods,
     rates,
     due,
+    activityDates,
     report,
     apply,
   };

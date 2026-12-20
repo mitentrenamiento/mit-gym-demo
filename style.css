@@ -2279,3 +2279,7 @@ html[data-demo] footer {
 .rollCall b, .rollCall div small { white-space: nowrap; font-size: 12px; }
 .rollCall b, .presence { color: #116453; font-weight: 800; }
 .presence { display: block; margin: 8px 0; }
+
+.visitCount { margin: 12px 0; padding: 12px; border-radius: 12px; background: #eef5f8; }
+.rollCall span small { white-space: normal; display: block; }
+.rollCall .aboveLimit { display: block; color: #994817; font-size: 12px; }

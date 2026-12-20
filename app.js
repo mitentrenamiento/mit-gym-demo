@@ -681,6 +681,7 @@ async function save(action, data) {
         person.id,
         data,
         state.coach,
+        person.attendance,
       );
     else if (action === "classes")
       state.classes = fees.editClasses(state.classes, data);
@@ -775,6 +776,12 @@ function activityCalendar() {
     days.get(day).push(entry);
     total++;
   }
+  const completed = days.size;
+  const visits = Object.entries(person.attendance || {}).filter(
+    ([d]) => d.startsWith(month + "-") && d <= today,
+  );
+  for (const [d] of visits) if (!days.has(d)) days.set(d, []);
+  const walkIns = visits.filter(([, mark]) => !mark.slot).length;
   const active = days.has(activityDay)
     ? activityDay
     : [...days.keys()].sort().at(-1);
@@ -785,20 +792,21 @@ function activityCalendar() {
       : ' style="grid-column:' + (((first.getDay() + 6) % 7) + 1) + '"';
     const now = day === today ? ' aria-current="date"' : "";
     return days.has(day)
-      ? `<button${style}${now} data-act="activityDay:${day}" aria-pressed="${day === active}" aria-label="${fmt(day)}, rutinas completadas: ${days.get(day).length}">${i + 1}</button>`
+      ? `<button${style}${now} data-act="activityDay:${day}" aria-pressed="${day === active}" aria-label="${fmt(day)}, ${person.attendance?.[day] ? "presente, " : ""}rutinas completadas: ${days.get(day).length}">${i + 1}</button>`
       : `<span${style}${now}>${i + 1}</span>`;
   });
-  return `<section class="activity"><h2>Entrenamientos completados</h2>
+  return `<section class="activity"><h2>${person === state.personal ? "Entrenamientos completados" : "Asistencias y rutinas"}</h2>
     <div class="head month">${small("activityMonth:-1", "chevron-left", "Mes anterior")}<strong>${monthLabel(month)}</strong>${month < current ? small("activityMonth:1", "chevron-right", "Mes siguiente") : "<span></span>"}</div>
-    <div class="activityStats"><strong>${days.size} ${days.size === 1 ? "día" : "días"}</strong> · ${total} ${total === 1 ? "rutina" : "rutinas"}</div>
+    <div class="activityStats">${person === state.personal ? "" : `<strong>${visits.length} ${visits.length === 1 ? "asistencia" : "asistencias"}${walkIns ? " · " + walkIns + " sin turno" : ""}</strong><br>`}${total} ${total === 1 ? "rutina completada" : "rutinas completadas"}${completed ? " en " + completed + (completed === 1 ? " día" : " días") : ""}</div>
     <div class="trainingDays">${["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"].map((d) => "<b>" + d + "</b>").join("")}${cells.join("")}</div>
     <div class="dayDetail" aria-live="polite">${
       active
         ? "<strong>" +
           fmt(active, { weekday: "long", day: "numeric", month: "long" }) +
           "</strong>" +
-          days.get(active).map(sessionDetail).join("")
-        : "No hay rutinas completadas este mes."
+          (person.attendance?.[active] ? `<small>Presente · ${esc(person.attendance[active].time)} · ${person.attendance[active].slot ? "Con turno" : "Sin turno"}</small>` : "") +
+          (days.get(active).map(sessionDetail).join("") || "<small>Sin rutinas completadas.</small>")
+        : "Sin actividad este mes."
     }</div>
   </section>`;
 }
@@ -1058,11 +1066,21 @@ const onDate = (c, d) => ({
   date: d,
   users: fees.attending(c, d).map((r) => r.id),
 });
+function weeklyVisits(p, d) {
+  const visits = fees.visitsInWeek(p.attendance, d);
+  return { total: visits.length, walkIns: visits.filter(([, mark]) => !mark.slot).length };
+}
+function dailyVisits() {
+  const visitors = state.people.filter((p) => p.attendance?.[day]);
+  const loose = visitors.filter((p) => !p.attendance[day].slot).length;
+  return `<div class="visitCount"><strong>${visitors.length} ${visitors.length === 1 ? "asistencia" : "asistencias"} ${day === fees.today() ? "hoy" : "el " + when(day)}</strong>
+    <small>${visitors.length - loose} con turno · ${loose} sin turno</small></div>`;
+}
 function rollCall(c, rows) {
   if (day > fees.today()) return "";
   const list = state.people.filter((p) => {
     const mark = p.attendance?.[day];
-    if (c) return c.users.includes(p.id) || mark?.slot === c.id;
+    if (c) return mark ? mark.slot === c.id : c.users.includes(p.id);
     return mark && !rows.some((r) => r.id === mark.slot);
   });
   if (!list.length) return "";
@@ -1074,7 +1092,9 @@ function rollCall(c, rows) {
   return `<details class="rollCall" data-slot="${esc(c?.id || "none")}"><summary>${c ? "Asistencia · " + count + " de " + list.length : "Sin turno · " + count}</summary>
     ${list.map((p) => {
       const mark = marked(p);
-      return `<div><span>${esc(p.name)}</span>${mark ? `<b>Presente · ${esc(mark.time)}</b>` : "<small>Sin registro</small>"}</div>`;
+      const { total, walkIns } = weeklyVisits(p, day);
+      const limit = fees.quota(fees.due(finance(), p.id, day.slice(0, 7)).rate?.plan);
+      return `<div><span>${esc(p.name)}<small>${total} esta semana${walkIns ? " · " + walkIns + " sin turno" : ""}</small>${limit && total > limit ? `<strong class="aboveLimit">Superó el plan de ${limit} días</strong>` : ""}</span>${mark ? `<b>Presente · ${esc(mark.time)}</b>` : "<small>Sin registro</small>"}</div>`;
     }).join("")}
     <small>Se registra al empezar la primera rutina del día.</small></details>`;
 }
@@ -1099,7 +1119,10 @@ function classesSchedule() {
         Math.abs(minutes(b.time) - minutes(nearTime)) ||
       a.users.length / a.limit - b.users.length / b.limit,
   )[0];
-  const blocked = !state.coach && (!n || booked.length >= n);
+  const reached = !state.coach && fees.limitReached(finance(), id, person.attendance, day);
+  const attended = !state.coach && person.attendance?.[day];
+  const blocked = !state.coach && (!n || booked.length >= n || reached || attended);
+  const visits = !state.coach && weeklyVisits(person, day);
   const same = booked.find((x) => x.date === day);
   const nextOpen = choices.length
     ? null
@@ -1136,12 +1159,15 @@ function classesSchedule() {
  ${!staff && !n ? subscriptions() : ""}
  <div class="head month">${small("week:-7", "chevron-left", "Semana anterior")}<strong>${fmt(day, { month: "long", year: "numeric" })}</strong>${small("week:7", "chevron-right", "Semana siguiente")}</div>
  <div class="week">${week}</div>
+ ${staff && day <= today ? dailyVisits() : ""}
  ${
    staff
      ? ""
      : `<div class="myWeek"><b>${n ? booked.length + " de " + n + " días reservados" : state.coach ? "Tu semana" : "Sin membresía habilitada"}</b>
- ${booked.map((x) => `<div><span>${weekdays[fees.offset(x.date)]} · ${x.time}<small>${esc(x.title)}</small></span>${started(x) ? "<small>Iniciada</small>" : btn("myTurn:" + x.id, "Gestionar", "chevron-right", "link")}</div>`).join("")}
- ${blocked && n ? "<small>Para cambiar de día, tocá Gestionar.</small>" : ""}</div>`
+ ${!state.coach && day <= fees.plus(fees.monday(today), 6) ? `<small>${visits.total} ${visits.total === 1 ? "asistencia" : "asistencias"} en la semana · ${visits.walkIns} sin turno</small>` : ""}
+ ${booked.map((x) => `<div><span>${weekdays[fees.offset(x.date)]} · ${x.time}<small>${esc(x.title)}</small></span>${person?.attendance?.[x.date]?.slot === x.id ? "<small>Presente</small>" : started(x) ? "<small>Iniciada</small>" : btn("myTurn:" + x.id, "Gestionar", "chevron-right", "link")}</div>`).join("")}
+ ${reached ? "<small>Completaste las asistencias de esta semana. Podés reservar para la próxima.</small>" : attended ? "<small>Ya registraste asistencia ese día.</small>" : blocked && n ? "<small>Para cambiar de día, tocá Gestionar.</small>" : ""}
+ ${!state.coach && n && !reached ? `<small>Al sumar ${n} asistencias, con o sin turno, se liberan los turnos restantes de esa semana.</small>` : ""}</div>`
  }
  <div class="head"><strong>${weekdays[fees.offset(day)]} ${+day.slice(-2)}</strong>${staff ? (isTrainer() ? btn("class", "Agregar clase", "plus", "soft") : "") : `<label>Hora aproximada<input type="time" id="nearTime" value="${nearTime}"></label>`}</div>
  ${
@@ -1154,7 +1180,9 @@ function classesSchedule() {
          ? isTrainer()
            ? small("class:" + c.id, "pencil", "Editar clase")
            : ""
-         : past
+         : own && attended?.slot === c.id
+           ? "<small>Presente</small>"
+           : past
            ? "<small>Iniciada</small>"
            : own
              ? btn("myTurn:" + c.id, "Mi turno", "", "soft")
@@ -1203,6 +1231,7 @@ function manageTurn(id) {
           c.date,
         ) &&
         !started(c) &&
+        !person.attendance?.[c.date] &&
         c.users.length < c.limit &&
         !entries.some((y) => y.id !== id && y.date === c.date),
     )
@@ -1327,14 +1356,51 @@ async function togglePush(el) {
     render();
   }
 }
+const scheduleNotices = ["Feriado", "Cierre", "Cambio de horario"];
+function noticeForm(n) {
+  const match = n?.title.match(/^(Feriado|Cierre|Cambio de horario) · (\d{2}\/\d{2}\/\d{4})$/);
+  const kind = match?.[1] || "";
+  const affected = match ? match[2].split("/").reverse().join("-") : fees.today();
+  popup(
+    "Aviso",
+    `<label>Tipo de aviso<select name="kind"><option value="">General</option>${scheduleNotices.map((k) => `<option ${k === kind ? "selected" : ""}>${k}</option>`).join("")}</select></label>` +
+      field("Título", "title", match ? "" : n?.title) +
+      field("Fecha afectada", "affected", affected, "date") +
+      `<small id="noticeHint">Se publicará en Avisos. Los turnos y horarios se mantienen.</small>
+      <label>Mensaje<textarea required name="body" maxlength="2000">${esc(n?.body || "")}</textarea></label>` +
+      remove("news", n?.id),
+    (d) => {
+      const title = d.kind ? d.kind + " · " + when(d.affected) : d.title.trim();
+      if (!title || !d.body.trim()) throw Error("Completá el título y el mensaje.");
+      return update("news", { title, body: d.body.trim(), id: uid(), date: fees.today() }, n?.id);
+    },
+    "Publicar",
+  );
+  const f = modal.querySelector("form").elements;
+  const change = () => {
+    const special = !!f.kind.value;
+    f.title.disabled = special;
+    f.affected.disabled = !special;
+    f.title.parentElement.style.display = special ? "none" : "";
+    f.affected.parentElement.style.display = special ? "" : "none";
+    $("#noticeHint").style.display = special ? "" : "none";
+    f.body.placeholder = {
+      Feriado: "Indicá si el gimnasio abre y en qué horario.",
+      Cierre: "Indicá cuándo vuelve a abrir el gimnasio.",
+      "Cambio de horario": "Indicá los nuevos horarios de apertura y cierre.",
+    }[f.kind.value] || "";
+  };
+  f.kind.onchange = change;
+  change();
+}
 function notices() {
   const personalNotice = feeNoticeRow();
   return `<section>${head("Avisos", 4, page ? "" : "Ver todos")}${pushPanel()}${personalNotice}${
     state.news
       .slice(0, page ? undefined : 2)
       .map(
-        (n, i) =>
-          `<div class="row"><div class="badge">${icon(i % 2 ? "trophy" : "calendar-clock")}</div><button class="grow notice" data-act="notice:${n.id}"><strong>${esc(n.title)} ${person && !person.read.includes(n.id) ? '<i class="new"></i>' : ""}</strong><small>${esc(n.body)}</small><small>${n.date === date() ? "Hoy" : fmt(n.date)}</small></button>${small("notice:" + n.id, "chevron-right", "Abrir aviso")}</div>`,
+        (n) =>
+          `<div class="row"><div class="badge">${icon(scheduleNotices.some((k) => n.title.startsWith(k + " · ")) ? "calendar-clock" : "megaphone")}</div><button class="grow notice" data-act="notice:${n.id}"><strong>${esc(n.title)} ${person && !person.read.includes(n.id) ? '<i class="new"></i>' : ""}</strong><small>${esc(n.body)}</small><small>${n.date === date() ? "Hoy" : fmt(n.date)}</small></button>${small("notice:" + n.id, "chevron-right", "Abrir aviso")}</div>`,
       )
       .join("") || (personalNotice ? "" : empty("Sin avisos."))
   }${managing() ? btn("notice", "Publicar aviso", "plus", "soft") : ""}</section>`;
@@ -1585,7 +1651,7 @@ function memberChart(series) {
  <small>${monthLabel(last.month)}${previous ? " · " + (diff === 0 ? "Sin cambios respecto del mes anterior" : (diff > 0 ? "+" : "") + diff + " respecto del mes anterior") : ""}</small>
  <div class="bars">${series.map((x) => `<button type="button" data-act="feePeriod:${x.month}" aria-label="${monthLabel(x.month)}, ${x.members} socios, ${x.active} activos" aria-pressed="${x.month === billMonth}"><span class="column"><span style="height:${(100 * x.members) / high}%"><b>${x.members}</b><i style="height:${(100 * x.active) / (x.members || 1)}%"></i></span></span>${fmt(x.month + "-01", { month: "short" })}</button>`).join("")}</div>
  <div class="legend"><span>${last.active} con actividad</span><span>${last.members - last.active} sin actividad</span></div>
- <small>Se cuentan los alumnos con membresía asignada o cuota pagada. Un socio figura como activo si completó una rutina en ese mes.</small>
+ <small>Se cuentan los alumnos con membresía asignada o cuota pagada. Un socio figura como activo si registró asistencia o completó una rutina ese mes.</small>
  ${series.length === 1 ? "<small>El gráfico se ampliará al registrar más meses.</small>" : ""}</section>`;
 }
 function incomePanel(r) {
@@ -1781,13 +1847,13 @@ function followUp(today = fees.today()) {
     today: {
       label: "Entrenan hoy",
       icon: "calendar-days",
-      hint: "Alumnos con rutina programada para hoy. Las rutinas libres no se cuentan.",
+      hint: "Alumnos con rutina programada o asistencia registrada hoy.",
       rows: [],
     },
     idle: {
       label: "Sin actividad",
       icon: "activity",
-      hint: "7 días o más sin registrar una rutina completa desde la última sesión o la primera asignación conocida.",
+      hint: "7 días o más sin asistencia ni rutina completada desde la última sesión o la primera asignación conocida.",
       rows: [],
     },
     unpaid: {
@@ -1803,20 +1869,23 @@ function followUp(today = fees.today()) {
     if (p.accessStatus !== "Bloqueado") {
       if (!p.plans.length) add("new", "Crear plan", p.name);
       const scheduled = p.plans.filter((plan) => scheduledOn(plan, today));
-      if (scheduled.length) {
+      if (scheduled.length || p.attendance?.[today]) {
         const pending = scheduled.filter(
           (plan) => !p.done.includes(plan.id + today),
         );
         add(
           "today",
-          pending.length
-            ? "Pendiente · " + pending.map((x) => x.title).join(", ")
-            : "Completado · " + scheduled.map((x) => x.title).join(", "),
+          [
+            p.attendance?.[today] && ("Presente · " + p.attendance[today].time +
+              (p.attendance[today].slot ? "" : " · Sin turno, recordarle reservar")),
+            scheduled.length ? (pending.length
+              ? "Pendiente · " + pending.map((x) => x.title).join(", ")
+              : "Completado · " + scheduled.map((x) => x.title).join(", ")) : "",
+          ].filter(Boolean).join(" · "),
           (pending.length ? "0" : "1") + p.name,
         );
       }
-      const last = p.done
-        .map((x) => x.slice(-10))
+      const last = fees.activityDates(p)
         .filter((d) => /^\d{4}-\d\d-\d\d$/.test(d) && d <= today)
         .sort()
         .at(-1);
@@ -2323,18 +2392,32 @@ function clearWorkoutDrafts() {
       localStorage.removeItem(name);
   }
 }
+async function refreshAfterVisit(auth) {
+  try {
+    const latest = await request({}, auth);
+    if (auth === key && latest.rev > state.rev && !latest.coach) {
+      state = latest;
+      render();
+    }
+  } catch { /* La actualización periódica vuelve a consultar los turnos. */ }
+}
 async function registerStart(plan, day, student, status) {
   const auth = key;
   status.textContent = "Registrando asistencia…";
   try {
     const mark = student.attendance?.[day] || (auth
       ? await request({ action: "start_plan", id: student.id, data: [plan.id, day] }, auth)
-      : fees.presence(state.classes, student.id, day));
+      : fees.startVisit(state, student, day));
     if (auth !== key || !mark?.time) throw Error();
     student.attendance ??= {};
     student.attendance[day] = mark;
     if (!auth) localStorage.demoMIT = JSON.stringify(state);
-    status.textContent = "Presente · " + mark.time + (mark.slot ? "" : " · Sin turno");
+    status.textContent = "Presente · " + mark.time + (mark.slot ? "" : " · Sin turno. Recordá reservar para la próxima.");
+    if (mark.released?.length) {
+      status.textContent += " Completaste tu semana. Turnos liberados: " +
+        mark.released.map((x) => when(x.date) + " " + x.time).join(", ") + ".";
+      if (auth) refreshAfterVisit(auth);
+    }
   } catch {
     status.textContent = "No se pudo confirmar la asistencia. ";
     const retry = document.createElement("button");
@@ -2933,14 +3016,7 @@ async function act(action, el) {
           `<small>${fmt(n.date)}</small><p>${esc(n.body)}</p>`,
         );
       }
-      return popup(
-        "Aviso",
-        field("Título", "title", n?.title) +
-          `<label>Mensaje<textarea required name="body" maxlength="2000">${esc(n?.body || "")}</textarea></label>` +
-          remove("news", id),
-        (d) => update("news", { ...d, id: uid(), date: date() }, id),
-        "Publicar",
-      );
+      return noticeForm(n);
     case "classes":
       if (isTrainer() && confirm("¿Eliminar la clase y sus repeticiones?"))
         return save(
