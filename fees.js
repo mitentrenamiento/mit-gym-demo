@@ -300,6 +300,12 @@ const fees = (() => {
       }
     }
   }
+  function deadline(c, date, hours) {
+    const slots = hours?.[offset(date)] || [];
+    const i = slots.indexOf(c.time);
+    const end = i >= 0 && i % 2 === 0 ? slots[i + 1] : c.time;
+    return Date.parse(date + "T" + end + ":00-03:00");
+  }
   function changeTurn(
     classes,
     list,
@@ -307,6 +313,7 @@ const fees = (() => {
     [op, target, d, old, when],
     coach = false,
     attendance = {},
+    hours,
   ) {
     if (!coach && ["book", "move", "once"].includes(op)) {
       if (attendance[d]) throw Error("Ya registraste asistencia ese día.");
@@ -314,20 +321,20 @@ const fees = (() => {
         throw Error("Ya completaste las asistencias de esta semana.");
     }
     const result = structuredClone(classes);
-    function find(k, date) {
+    function find(k, date, booking = false) {
       const c = result.find((x) => x.id === k);
       if (
         !c ||
         !/^20\d\d-\d\d-\d\d$/.test(date) ||
         plus(date, 0) !== date ||
         !occurs(c, date) ||
-        !(Date.parse(date + "T" + c.time + ":00-03:00") > Date.now())
+        !(deadline(c, date, booking ? hours : null) > Date.now())
       )
         throw Error("Fecha u horario no disponible.");
       c.roster = roster(c);
       return c;
     }
-    const c = find(target, d),
+    const c = find(target, d, ["book", "move", "once"].includes(op)),
       w = monday(d),
       end = plus(w, 7);
     if (["skip", "leave", "move"].includes(op)) {
@@ -437,6 +444,7 @@ const fees = (() => {
     capacity,
     checkWeek,
     changeTurn,
+    deadline,
     today,
     shift,
     methods,

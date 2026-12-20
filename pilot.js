@@ -16,7 +16,7 @@ const pilot = (() => {
       const q = (student.waiting || []).filter(x => x.date >= day && !(x.id===id && x.date===val));
       if (op === "join") {
         const c = state.classes.find(x=>x.id===id);
-        check(c && occurs(c,val) && Date.parse(val+"T"+c.time+":00-03:00")>Date.now() &&
+        check(c && occurs(c,val) && feesLib.deadline(c,val,state.hours)>Date.now() &&
           attending(c,val).length>=c.limit && !mine(state.classes,student.id,val).some(x=>x.date===val) &&
           quota(due(state.billing,student.id,val.slice(0,7)).rate?.plan) && q.length<50);
         q.push({id,date:val});

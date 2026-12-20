@@ -29,6 +29,7 @@ const exercises = (() => {
     ["row", "Espalda", bar, "Remo con barra", "row"],
     ["rowDB", "Espalda", db, "Remo con mancuernas", "row"],
     ["pull", "Espalda", "Polea alta", "Jalón al pecho", "pull"],
+    ["dorsal", "Espalda", "Dorsalera", "Jalón en dorsalera", "pull"],
     ["seated", "Espalda", "Polea baja", "Remo sentado", "seated"],
     ["elasticRow", "Espalda", band, "Remo con elástico", "seated"],
     ["chin", "Espalda", "Barra fija", "Dominadas", "chin"],
@@ -53,6 +54,8 @@ const exercises = (() => {
     ["goblet", "Cuádriceps", kb, "Sentadilla goblet", "squat"],
     ["front", "Cuádriceps", db, "Sentadilla con mancuernas", "squat"],
     ["legpress", "Cuádriceps", "Prensa de piernas", "Prensa", "legpress"],
+    ["quadSeat", "Cuádriceps", "Sillón de cuádriceps", "Extensión de rodillas", "extension"],
+    ["legCurl", "Isquiotibiales", "Sillón de isquiotibiales", "Curl femoral sentado", "legCurl"],
     [
       "extension",
       "Cuádriceps",
@@ -285,6 +288,7 @@ const exercises = (() => {
         w = choose([78, 73], [55, 36], [66, 56]);
         break;
       case "chest":
+      case "legCurl":
       case "extension":
         back =
           seat(63, 91) +
@@ -308,9 +312,10 @@ const exercises = (() => {
         } else {
           e = [63, 69];
           w = [74, 84];
-          f = choose(f, [132, 86], [121, 114]);
+          const curl = pose === "legCurl";
+          f = curl ? choose([132, 86], [86, 125], [118, 116]) : choose(f, [132, 86], [121, 114]);
           back += line([[78, 90], k, f], steel, 6);
-          front = dot(shift(f, 1, -4), 8);
+          front = curl ? dot([84,77], 7) + dot(shift(f, -6, 4), 7) : dot(shift(f, 1, -4), 8);
         }
         break;
       case "push":

@@ -266,7 +266,29 @@ function connection(problem) {
       : "Sin conexión. Revisá el estado de los cambios al volver."
     : "";
 }
+let exploring = publicDemo;
+function welcomeScreen() {
+  $("#root").innerHTML = `<div class="gateway">
+    <div class="gymPhoto"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></div>
+    <div class="accessBox">
+      <div class="accessBody">
+        <h1>Ingresá a MIT</h1>
+        <p>Accedé a tus planes, turnos y progreso.</p>
+        ${btn("phone","Ingresar con celular","smartphone","primary")}
+        ${btn("signup","Registrarme","user-plus","outline")}
+        ${btn("login","Acceso del personal","key-round","soft")}
+        <div class="accessLinks">${btn("explore","Ver demo","play","link")}${btn("installHelp","Instalar MIT","download","link")}</div>
+        ${btn("privacyInfo","Privacidad y datos","shield","link")}
+      </div>
+    </div>
+  </div>`;
+  lucide.createIcons();
+}
 function loading() {
+  if (!networkIssue) {
+    $("#root").innerHTML = '<div class="splash" role="status"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"><span></span>Comprobando tu sesión…</div>';
+    return;
+  }
   $("#root").innerHTML =
     `<main class="entry"><section><img src="mit.jpg" alt="MIT Entrenamiento y Salud"><h2>${networkIssue ? "No pudimos abrir tu cuenta" : "Abriendo tu cuenta…"}</h2><p>${networkIssue ? "Tu sesión sigue guardada en este dispositivo. Volvé a intentar cuando tengas señal." : "Estamos consultando los datos del gimnasio."}</p>${networkIssue ? btn("retry", "Reintentar", "refresh-cw", "primary") : ""}${networkIssue ? btn("logout", "Cerrar sesión", "log-out", "link") : ""}</section></main>`;
   lucide.createIcons();
@@ -330,6 +352,7 @@ async function request(body = {}, auth = key) {
       clearWorkoutDrafts();
       localStorage.removeItem(pushFlag);
       key = "";
+      exploring = false;
       metric = metrics[0];
       planIndex = 0;
       state = demo;
@@ -524,7 +547,7 @@ function upcoming() {
   for(const entry of person.waiting || []) {
     const c=state.classes.find(x=>x.id===entry.id);
     const d=entry.date;
-    if(!c || !fees.occurs(c,d) || timeOf({...c,date:d})<=now) continue;
+    if(!c || !fees.occurs(c,d) || fees.deadline(c,d,state.hours)<=now) continue;
     const free=fees.attending(c,d).length<c.limit;
     cards.push(btn("visitDay:"+d,(free?"Se liberó un lugar":"En espera")+" · "+when(d)+" "+c.time,free?"bell":"hourglass","feeNotice"));
   }
@@ -810,6 +833,7 @@ async function save(action, data) {
         data,
         state.coach,
         person.attendance,
+        state.hours,
       );
     else if (action === "classes")
       state.classes = fees.editClasses(state.classes, data);
@@ -1062,6 +1086,7 @@ function chart() {
       : ""
   }`;
 }
+const closedSlot = (c) => fees.deadline(c,c.date,state.hours) <= Date.now();
 const started = (c) =>
   Date.parse(c.date + "T" + c.time + ":00-03:00") <= Date.now();
 const weekdays = [
@@ -1194,7 +1219,6 @@ function requestsPanel() {
   if (!rows.length) return "";
   return `<section class="accounts"><h2>Solicitudes de membresía · ${rows.length}</h2>${rows.map((p) => `<button class="feeRow" data-act="approvePlan:${p.id}"><span class="grow"><strong>${esc(p.name)}</strong><small>${fees.quota(state.requests[p.id])} días por semana</small></span>Revisar ${icon("chevron-right")}</button>`).join("")}</section>`;
 }
-const minutes = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
 const onDate = (c, d) => ({
   ...c,
   date: d,
@@ -1245,12 +1269,14 @@ function classesSchedule() {
     .map((c) => onDate(c, day))
     .sort((a, b) => a.time.localeCompare(b.time));
   const choices = rows.filter(
-    (c) => !started(c) && c.users.length < c.limit && !c.users.includes(id),
+    (c) => !closedSlot(c) && c.users.length < c.limit && !c.users.includes(id),
   );
+  const requested = Date.parse(day+"T"+nearTime+":00-03:00");
+  const distance = c => Math.max(0, Date.parse(day+"T"+c.time+":00-03:00")-requested,
+    requested-fees.deadline(c,day,state.hours));
   const best = choices.sort(
     (a, b) =>
-      Math.abs(minutes(a.time) - minutes(nearTime)) -
-        Math.abs(minutes(b.time) - minutes(nearTime)) ||
+      distance(a) - distance(b) ||
       a.users.length / a.limit - b.users.length / b.limit,
   )[0];
   const reached = !state.coach && fees.limitReached(finance(), id, person.attendance, day);
@@ -1267,7 +1293,7 @@ function classesSchedule() {
             start,
             (fees.offset(c.date) - fees.offset(start) + 7) % 7,
           );
-          if (d === day || started({ ...c, date: d })) d = fees.plus(d, 7);
+          if (d === day || closedSlot({ ...c, date: d })) d = fees.plus(d, 7);
           for (
             let i = 0;
             i < 5 && fees.occurs(c, d);
@@ -1299,7 +1325,7 @@ function classesSchedule() {
      ? ""
      : `<div class="myWeek"><b>${n ? booked.length + " de " + n + " días reservados" : state.coach ? "Tu semana" : "Sin membresía habilitada"}</b>
  ${!state.coach && day <= fees.plus(fees.monday(today), 6) ? `<small>${visits.total} ${visits.total === 1 ? "asistencia" : "asistencias"} en la semana · ${visits.walkIns} sin turno</small>` : ""}
- ${booked.map((x) => `<div><span>${weekdays[fees.offset(x.date)]} · ${x.time}<small>${esc(x.title)}</small></span>${person?.attendance?.[x.date]?.slot === x.id ? "<small>Presente</small>" : started(x) ? "<small>Iniciada</small>" : btn("myTurn:" + x.id, "Gestionar", "chevron-right", "link")}</div>`).join("")}
+ ${booked.map((x) => `<div><span>${weekdays[fees.offset(x.date)]} · ${x.time}<small>${esc(x.title)}</small></span>${person?.attendance?.[x.date]?.slot === x.id ? "<small>Presente</small>" : closedSlot(x) ? "<small>Cerrada</small>" : started(x) ? "<small>En curso</small>" : btn("myTurn:" + x.id, "Gestionar", "chevron-right", "link")}</div>`).join("")}
  ${consultation() ? "" : reached ? "<small>Completaste las asistencias de esta semana. Podés reservar para la próxima.</small>" : attended ? "<small>Ya registraste asistencia ese día.</small>" : blocked && n ? "<small>Para cambiar de día, tocá Gestionar.</small>" : ""}
  ${!state.coach && !consultation() && n && !reached ? `<small>Al sumar ${n} asistencias, con o sin turno, se liberan los turnos restantes de esa semana.</small>` : ""}</div>`
  }
@@ -1309,7 +1335,7 @@ function classesSchedule() {
      .map((c) => {
        const free = c.limit - c.users.length,
          own = c.users.includes(id),
-         past = started(c),
+         past = closedSlot(c),
          waiting = !state.coach && person.waiting?.some(x=>x.id===c.id && x.date===day);
        const action = staff
          ? isTrainer()
@@ -1318,7 +1344,9 @@ function classesSchedule() {
          : own && attended?.slot === c.id
            ? "<small>Presente</small>"
            : past
-           ? "<small>Iniciada</small>"
+           ? "<small>Cerrada</small>"
+           : own && started(c)
+             ? "<small>Reservada</small>"
            : own
              ? btn("myTurn:" + c.id, "Mi turno", "", "soft")
              : !free
@@ -1365,7 +1393,7 @@ function manageTurn(id) {
           state.classes.find((y) => y.id === c.id),
           c.date,
         ) &&
-        !started(c) &&
+        !closedSlot(c) &&
         !person.attendance?.[c.date] &&
         c.users.length < c.limit &&
         !entries.some((y) => y.id !== id && y.date === c.date),
@@ -2270,6 +2298,7 @@ function openFollow(action) {
   if (group === "new") return act("plan");
 }
 function render() {
+  if (!key && !exploring) return welcomeScreen();
   state.news = noticeStore.active(state.news);
   if (!page) reviewDay = fees.today();
   if (page === 6 && !isTrainer()) page = 0;
@@ -2302,7 +2331,7 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${switcher || btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("welcome","Volver al inicio","arrow-left","link")}${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${switcher || btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${consultation()?`<section class="modeInfo">Membresía · ${memberLabel(person)}. Podés consultar tu historial y cuotas. Para volver, hablá con el entrenador.</section>`:""}${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${btn("installHelp","Instalar MIT","smartphone","link")}${btn("privacyInfo","Privacidad","shield","link")}${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
   syncNotices();
@@ -2350,6 +2379,9 @@ const equipmentGroups = {
     "Banco",
     "Máquina de pecho",
     "Prensa de piernas",
+    "Dorsalera",
+    "Sillón de cuádriceps",
+    "Sillón de isquiotibiales",
     "Máquina de extensión",
     "Caminadora",
   ],
@@ -2932,6 +2964,11 @@ async function act(action, el) {
   }
   if (a.startsWith("fee")) return feeAction(a, id, action.split(":")[2]);
   switch (a) {
+    case "explore":
+    case "welcome":
+      exploring = a === "explore";
+      window.scrollTo(0,0);
+      return render();
     case "follow":
       return openFollow(action);
     case "focus":
@@ -3133,6 +3170,10 @@ async function act(action, el) {
         return save("membership", ["", id]);
       return;
     case "book":
+      if (!c || closedSlot(onDate(c, day))) {
+        render();
+        return toast("Este turno ya cerró.");
+      }
       return booking(c);
     case "once":
       return save("turn", ["once", id, day]);
@@ -3492,7 +3533,8 @@ async function refresh() {
 if (key) {
   loading();
   refresh();
-} else render();
+} else if (publicDemo) render();
+else setTimeout(render, 220);
 if (!publicDemo) {
   setInterval(() => {
     if (!document.hidden && navigator.onLine) refresh();

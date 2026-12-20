@@ -2324,3 +2324,40 @@ footer {flex-wrap:wrap;}
 .pilotPanel select {background:white;}
 .privacyText a {color:#105476}
 @media(max-width:480px){ .turns [data-act^="wait:"] {max-width:112px;white-space:normal;font-size:12px; padding:8px} }
+
+.gateway,.splash {
+  min-height:100vh; min-height:100dvh; display:grid;
+  background:white;
+}
+.splash {
+  place-content:center; justify-items:center; gap:24px;
+  color:#466579; font-size:14px;
+}
+.splash img {width:172px}
+.splash span {width:36px;height:36px;border:3px solid #dfe9ef;border-top-color:#032f46;border-radius:50%}
+@media(prefers-reduced-motion:no-preference) {
+  .splash span {animation:mitSpin .85s linear infinite}
+}
+@keyframes mitSpin {to{transform:rotate(1turn)}}
+.gateway {grid-template-columns: 54% 46%}
+.gymPhoto {
+  background:linear-gradient(160deg,#032f4688,#01293bec),url(gym.jpg) center center / cover;
+  display:grid;place-items:center;
+}
+.gymPhoto img {width:min(49%,330px);filter:grayscale(1) invert(1) contrast(1.45);mix-blend-mode:screen}
+.accessBody .primary svg {fill:none}
+.accessBox {display:grid;place-items:center;padding:32px 24px calc(20px + env(safe-area-inset-bottom));background:white}
+.accessBody {width:min(100%,360px);text-align:center}
+.accessBody h1 {margin:0;font:700 40px/1.12 Barlow,sans-serif}
+.accessBody p {margin:10px 0 27px;color:#526c7b}
+.accessBody>button {width:100%;min-height:50px;margin:0 0 12px;font-size:15px}
+.accessBody>button.link {margin:0; min-height:40px;font-size:12px;color:#506775}
+.accessLinks {margin:12px 0 4px; display:flex;justify-content:space-evenly;border-top:1px solid #dce5ea;padding-top:13px}
+.accessLinks button {min-height:42px}
+@media(max-width:760px) {
+  .gateway {grid-template-columns:100%;grid-template-rows:minmax(185px,1fr) auto}
+  .gymPhoto {padding:calc(12px + env(safe-area-inset-top)) 0 32px}
+  .gymPhoto img {width:clamp(143px,26vh,230px)}
+  .accessBox {border-radius:28px 28px 0 0;margin-top:-24px;z-index:1}
+  .accessBody h1 {font-size:35px}
+}
