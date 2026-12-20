@@ -1249,22 +1249,39 @@ const monthLabel = (m) => fmt(m + "-01", { month: "long", year: "numeric" });
 const finance = () => state.billing || [];
 function exampleFees() {
   const month = fees.today().slice(0, 7);
-  return ["2 veces por semana", "3 veces por semana", "Pase libre"]
-    .map((title, i) => ({
+  const rates = ["2 veces por semana", "3 veces por semana", "Pase libre"].map(
+    (title, i) => ({
       kind: "rate",
-      month,
+      month: fees.shift(month, -5),
       title,
       plan: "demo-" + i,
       cents: [2500000, 3000000, 3500000][i],
-    }))
-    .concat(
-      demo.people.slice(0, 2).map((p, i) => ({
-        kind: "assign",
-        month,
+    }),
+  );
+  const ledger = [...rates];
+  demo.people.slice(0, 2).forEach((p, i) => {
+    const plan = rates[2 - i];
+    const start = i === 0 ? -5 : -2;
+    ledger.push({
+      kind: "assign",
+      month: fees.shift(month, start),
+      student: p.id,
+      plan: plan.plan,
+    });
+    for (let offset = start; offset < (i === 1 ? 1 : 0); offset++) {
+      const period = fees.shift(month, offset);
+      ledger.push({
+        ...plan,
+        kind: "pay",
+        month: period,
         student: p.id,
-        plan: "demo-" + (2 - i),
-      })),
-    );
+        day: period + "-01",
+        by: "coach",
+        method: i ? "Transferencia" : "Efectivo",
+      });
+    }
+  });
+  return ledger;
 }
 demo.billing ??= exampleFees();
 function monthBar() {
@@ -1306,28 +1323,97 @@ function studentFee() {
 function paymentLine(x) {
   return `<div class="row"><div class="grow"><strong>${monthLabel(x.month)}</strong><small>${fmt(x.day)} · ${x.kind === "void" ? "Registro anulado" : esc(x.method)}${state.coach ? " · " + (x.by === "admin" ? "Admin" : "Entrenador") : ""}</small></div>${x.kind === "pay" ? money(x.cents) : ""}</div>`;
 }
+function memberChart(series) {
+  const last = series.at(-1),
+    previous = series.at(-2);
+  const high = Math.max(1, ...series.map((x) => x.members));
+  const diff = previous ? last.members - previous.members : 0;
+  return `<section class="members"><div class="head"><h2>Evolución de socios</h2><strong>${last.members} ${last.members === 1 ? "socio" : "socios"}</strong></div>
+ <small>${monthLabel(last.month)}${previous ? " · " + (diff === 0 ? "Sin cambios respecto del mes anterior" : (diff > 0 ? "+" : "") + diff + " respecto del mes anterior") : ""}</small>
+ <div class="bars">${series.map((x) => `<button type="button" data-act="feePeriod:${x.month}" aria-label="${monthLabel(x.month)}, ${x.members} socios, ${x.active} activos" aria-pressed="${x.month === billMonth}"><span class="column"><span style="height:${(100 * x.members) / high}%"><b>${x.members}</b><i style="height:${(100 * x.active) / (x.members || 1)}%"></i></span></span>${fmt(x.month + "-01", { month: "short" })}</button>`).join("")}</div>
+ <div class="legend"><span>${last.active} con actividad</span><span>${last.members - last.active} sin actividad</span></div>
+ <small>Se cuentan los alumnos con membresía asignada o cuota pagada. Un socio figura como activo si completó una rutina en ese mes.</small>
+ ${series.length === 1 ? "<small>El gráfico se ampliará al registrar más meses.</small>" : ""}</section>`;
+}
+function incomePanel(r) {
+  const methods = fees.methods
+    .map((method) => ({
+      method,
+      total: r.receipts.reduce(
+        (sum, x) => sum + (x.method === method ? x.cents : 0),
+        0,
+      ),
+    }))
+    .filter((x) => x.total);
+  const names = new Map(state.people.map((p) => [p.id, p.name]));
+  return `<div class="income"><small>Ingresos registrados en ${monthLabel(billMonth)}</small><strong>${money(r.income)}</strong>
+ ${methods.length ? `<div class="methodTotals">${methods.map((x) => `<span>${esc(x.method)} <b>${money(x.total)}</b></span>`).join("")}</div>` : "<small>Sin cobros registrados.</small>"}</div>
+ ${
+   r.receipts.length
+     ? `<details class="balance"><summary>Ver cobros (${r.receipts.length})</summary>
+ <small>Por fecha de registro. Incluye cuotas atrasadas y excluye cobros anulados.</small>
+ ${r.receipts.map((x) => `<div class="row"><div class="grow"><strong>${esc(names.get(x.student) || "Alumno")}</strong><small>${fmt(x.day)} · ${esc(x.method)} · Cuota de ${monthLabel(x.month)}</small></div><b>${money(x.cents)}</b></div>`).join("")}</details>`
+     : ""
+ }`;
+}
+function balancePanel(r) {
+  return `<details class="balance"><summary>Saldo pendiente acumulado · ${money(r.outstanding)}</summary>
+ <small>Cuotas aún impagas hasta ${monthLabel(billMonth)}. Importe vencido de ese total · ${money(r.late)}.</small>
+ ${r.open.map((x) => `<button class="feeRow debt" data-act="feeDebt:${x.p.id}:${x.month}"><span class="grow"><strong>${esc(x.p.name)}</strong><small>${monthLabel(x.month)} · ${money(x.cents)}</small></span>${feeStatus(x.status)}${icon("chevron-right")}</button>`).join("") || empty("Sin cuotas pendientes.")}</details>`;
+}
+let feeFilter = "all",
+  feeQuery = "";
+function filterFees() {
+  let count = 0;
+  for (const row of document.querySelectorAll("#studentFees .feeRow")) {
+    const matches =
+      feeFilter === "all" || row.dataset.filters.split(" ").includes(feeFilter);
+    row.hidden =
+      !matches ||
+      !normalizeTitle(row.querySelector("strong").textContent).includes(
+        normalizeTitle(feeQuery),
+      );
+    if (!row.hidden) count++;
+  }
+  if ($("#noFees")) $("#noFees").hidden = count !== 0;
+}
+function paymentSetup(rates) {
+  if (!key) return "";
+  const count = (field) => rates.filter((r) => r[field]).length;
+  return `<details class="balance"><summary>Mercado Pago · Enlaces configurados</summary>
+ <p>Pago único en ${count("payUrl")} de ${rates.length} membresías · Suscripción mensual en ${count("subUrl")} de ${rates.length}.</p>
+ <small>${isTrainer() ? "Para configurar el cobro, creá o editá la membresía y abrí «Mercado Pago del entrenador»." : "El entrenador gestiona los enlaces desde cada membresía."} Confirmá cada pago recibido antes de registrarlo en MIT. La app no inicia débitos ni confirma cobros automáticamente.</small></details>`;
+}
 function billingPage() {
   if (!state.coach) return studentFee();
   const list = finance(),
     rates = fees.rates(list, billMonth),
     m = fees.today().slice(0, 7);
-  const rows = state.people.map((p) => ({
-    ...fees.due(list, p.id, billMonth),
-    p,
-  }));
-  const sum = (paid) =>
-    money(
-      rows.reduce((total, x) => total + (!!x.paid === paid ? x.cents : 0), 0),
-    );
-  return `<section class="accounts">${monthBar()}
- <div class="totals"><div>Cobrado<b>${sum(true)}</b></div><div>${billMonth > m ? "Previsto" : "Por cobrar"}<b>${sum(false)}</b></div></div>
- <small>${rows.filter((x) => x.paid).length} pagadas · ${rows.filter((x) => x.status === "Vencida").length} vencidas · ${rows.filter((x) => !x.rate && !x.paid).length} sin membresía</small>
- </section><section class="accounts"><div class="head"><h2>Membresías</h2>${billMonth >= m ? btn("feeRate", "Nueva", "plus", "soft") : ""}</div>
- ${rates.map((r) => `<div class="row"><div class="grow"><strong>${esc(r.title)}</strong><small>${money(r.cents)} por mes${r.payUrl || r.subUrl ? " · Con enlace" : ""}</small></div>${billMonth >= m ? small("feeRate:" + r.plan, "pencil", "Editar membresía") : ""}</div>`).join("") || empty("Todavía no hay membresías para este mes.")}
- </section><section class="accounts"><h2>Cuotas de alumnos</h2>
- ${rows.length ? `<input id="feeSearch" type="search" placeholder="Buscar alumno" aria-label="Buscar alumno">` : ""}
- ${rows.map(({ p, rate, paid, status, cents }) => `<button class="feeRow" data-act="feePerson:${esc(p.id)}"><span class="grow"><strong>${esc(p.name)}</strong><small>${cents ? esc((paid || rate).title) + " · " + money(cents) : "Sin asignar"}</small></span>${feeStatus(status)}${icon("chevron-right")}</button>`).join("") || empty("Agregá alumnos para asignarles una membresía.")}
- </section>`;
+  const r = fees.report(list, state.people, billMonth),
+    { rows, future } = r;
+  const filters = [
+    ["all", "Todos"],
+    ["none", "Sin membresía"],
+    ...(future
+      ? []
+      : [
+          ["active", "Socios activos"],
+          ["inactive", "Socios sin actividad"],
+          ["paid", "Cuotas pagadas"],
+          ["pending", "Por cobrar"],
+          ["late", "Cuotas vencidas"],
+        ]),
+  ];
+  return `<section class="accounts overview">${monthBar()}
+ ${future ? "" : incomePanel(r)}
+ <div class="totals">${future ? "" : `<div>Cuotas pagadas<b>${money(r.paid)}</b></div>`}<div>${future ? "Previsto" : "Por cobrar"}<b>${money(r.pending)}</b></div></div>
+ <small>Cuotas de ${monthLabel(billMonth)} · Pagadas (${rows.filter((x) => x.paid).length}) · Vencidas (${rows.filter((x) => x.status === "Vencida").length}) · ${rows.filter((x) => !x.member).length} sin membresía</small>
+ ${future ? "" : balancePanel(r)}</section>${future ? "" : memberChart(r.series)}
+ <section class="accounts"><div class="head"><h2>Membresías</h2>${billMonth >= m ? btn("feeRate", "Nueva", "plus", "soft") : ""}</div>
+ ${rates.map((r) => `<div class="row"><div class="grow"><strong>${esc(r.title)}</strong><small>${money(r.cents)} por mes${r.payUrl ? " · Pago único" : ""}${r.subUrl ? " · Suscripción" : ""}</small></div>${billMonth >= m ? small("feeRate:" + r.plan, "pencil", "Editar membresía") : ""}</div>`).join("") || empty("Todavía no hay membresías para este mes.")}
+ ${billMonth >= m ? paymentSetup(rates) : ""}</section><section class="accounts" id="studentFees"><h2>Cuotas de alumnos</h2>
+ ${rows.length ? `<div class="feeTools"><input id="feeSearch" type="search" placeholder="Buscar alumno" aria-label="Buscar alumno" value="${esc(feeQuery)}"><select id="feeFilter" aria-label="Filtrar alumnos">${filters.map(([id, label]) => `<option value="${id}" ${feeFilter === id ? "selected" : ""}>${label}</option>`).join("")}</select></div><p id="noFees" hidden>Sin coincidencias.</p>` : ""}
+ ${rows.map(({ p, rate, paid, status, cents, member, active }) => `<button class="feeRow" data-filters="${member ? (active ? "active" : "inactive") : "none"} ${paid ? "paid" : rate ? "pending" : ""} ${status === "Vencida" ? "late" : ""}" data-act="feePerson:${esc(p.id)}"><span class="grow"><strong>${esc(p.name)}</strong><small>${cents ? esc((paid || rate).title) + " · " + money(cents) : "Sin asignar"}</small>${member && !future ? `<small>${active ? "Con actividad" : "Sin actividad"} este mes</small>` : ""}</span>${feeStatus(status)}${icon("chevron-right")}</button>`).join("") || empty("Agregá alumnos para asignarles una membresía.")}</section>`;
 }
 function postFee(event) {
   const data = { month: billMonth, ...event };
@@ -1381,8 +1467,10 @@ function manageFee(id) {
  ${history.length ? "<h2>Historial</h2>" + history.map(paymentLine).join("") : ""}</div>`;
   popup(student.name, body);
 }
-function feeAction(a, id) {
+function feeAction(a, id, period) {
   if (a === "fees") {
+    feeQuery = "";
+    feeFilter = "all";
     const reminder = feeReminder();
     if (reminder) localStorage.setItem(reminder.storageKey, reminder.stamp);
     billMonth = fees.today().slice(0, 7);
@@ -1391,11 +1479,23 @@ function feeAction(a, id) {
     window.scrollTo(0, 0);
     return render();
   }
-  if (a === "feeMonth") {
-    billMonth = fees.shift(billMonth, +id);
-    return render();
+  if (a === "feeMonth" || (state.coach && a === "feePeriod")) {
+    billMonth = a === "feeMonth" ? fees.shift(billMonth, +id) : id;
+    feeFilter = "all";
+    feeQuery = "";
+    render();
+    window.scrollTo(0, 0);
+    return;
   }
   if (!state.coach) return;
+  if (a === "feeDebt") {
+    billMonth = period;
+    feeFilter = "all";
+    feeQuery = "";
+    render();
+    window.scrollTo(0, 0);
+    return manageFee(id);
+  }
   if (a === "feeRate") return editRate(id);
   if (a === "feePerson") return manageFee(id);
   if (a === "feeAssign")
@@ -1547,6 +1647,8 @@ function openFollow(action) {
   const student = state.people.find((p) => p.id === id);
   if (!student) return;
   if (group === "unpaid") {
+    feeFilter = "all";
+    feeQuery = "";
     billMonth = extra;
     return manageFee(id);
   }
@@ -1592,9 +1694,10 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${btn("login", "Acceso con clave de MIT", "key-round", "outline")}</div>` : ""}${switcher || btn("fees", coach ? "Cuotas y membresías" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Cuotas y membresías" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${btn("login", "Acceso con clave de MIT", "key-round", "outline")}</div>` : ""}${switcher || btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
+  if (page === 7 && state.coach) filterFees();
   lucide.createIcons();
 }
 function popup(title, body, submit, saveLabel = "Guardar") {
@@ -2181,7 +2284,7 @@ async function act(action, el) {
     );
     return;
   }
-  if (a.startsWith("fee")) return feeAction(a, id);
+  if (a.startsWith("fee")) return feeAction(a, id, action.split(":")[2]);
   switch (a) {
     case "follow":
       return openFollow(action);
@@ -2480,18 +2583,17 @@ document.onclick = (e) => {
   if (b) act(b.dataset.act, b).catch((err) => toast(err.message));
 };
 document.oninput = (e) => {
-  if (e.target.id === "feeSearch")
-    document
-      .querySelectorAll(".feeRow")
-      .forEach(
-        (row) =>
-          (row.hidden = !row
-            .querySelector("strong")
-            .textContent.toLowerCase()
-            .includes(e.target.value.trim().toLowerCase())),
-      );
+  if (e.target.id === "feeSearch") {
+    feeQuery = e.target.value;
+    filterFees();
+  }
 };
 document.onchange = (e) => {
+  if (e.target.id === "feeFilter") {
+    feeFilter = e.target.value;
+    filterFees();
+    return;
+  }
   if (e.target.name === "feePlan") {
     const pay = modal.querySelector('[data-act^="feePay:"]');
     if (pay)

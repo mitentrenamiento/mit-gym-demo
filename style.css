@@ -1930,3 +1930,135 @@ html[data-demo] footer {
   outline: 2px solid #1696ab;
   outline-offset: 1px;
 }
+
+.income {
+  padding: 18px;
+  margin-top: 15px;
+  border-radius: 16px;
+  background: linear-gradient(115deg, #032f46, #095675);
+  color: white;
+}
+.income > strong {
+  display: block;
+  font: 36px/1.3 Barlow;
+  font-variant-numeric: tabular-nums;
+  margin: 3px 0;
+}
+.income small {
+  color: #d2e8f1;
+}
+.methodTotals,
+.legend,
+.feeTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  margin: 10px 0;
+}
+.methodTotals {
+  border-top: 1px solid #ffffff40;
+  padding-top: 10px;
+  font-size: 13px;
+  margin-bottom: 0;
+}
+.methodTotals b {
+  margin-left: 4px;
+}
+.balance {
+  border-top: 1px solid var(--border);
+  margin-top: 14px;
+}
+.balance summary {
+  cursor: pointer;
+  font-weight: 800;
+  padding: 13px 0 4px;
+}
+.balance .row small {
+  display: block;
+}
+.overview .totals div:first-child {
+  background: #eaf3f7;
+  color: var(--brand);
+}
+.members .head {
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.members > small {
+  display: block;
+  line-height: 1.55;
+}
+.bars {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+  align-items: stretch;
+}
+.bars button {
+  flex: 1;
+  max-width: 95px;
+  padding: 7px 0 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  text-transform: capitalize;
+}
+.bars button[aria-pressed="true"] {
+  background: #edf4f7;
+}
+.column {
+  display: flex;
+  align-items: end;
+  height: 90px;
+  margin: 22px auto 0;
+  width: 65%;
+  max-width: 46px;
+  border-bottom: 1px solid #b8cdd6;
+}
+.column span {
+  background: #aac7d6;
+  width: 100%;
+  position: relative;
+  border-radius: 6px 6px 0 0;
+}
+.column span i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  background: #07607c;
+  border-radius: inherit;
+}
+.column b {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 14px;
+}
+.legend {
+  font-size: 13px;
+  font-weight: 750;
+}
+.legend span:before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #07607c;
+  margin-right: 6px;
+}
+.legend span + span:before {
+  background: #aac7d6;
+}
+.feeTools > * {
+  flex: 1 1 190px;
+  min-width: 0;
+  margin: 0;
+}
+.feeTools select {
+  max-width: 100%;
+}

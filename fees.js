@@ -53,6 +53,85 @@ const fees = (() => {
             : "Pendiente";
     return { rate, paid, status, cents: paid?.cents || rate?.cents || 0 };
   }
+  // Una cuota corresponde a un período. Su cobro puede registrarse después.
+  function report(list, people, month, day = today()) {
+    const currentMonth = day.slice(0, 7),
+      future = month > currentMonth;
+    const history = new Map(),
+      cash = new Map(),
+      tariffs = [];
+    let start = currentMonth;
+    for (const event of list) {
+      if (event.month < start) start = event.month;
+      if (event.kind === "rate") {
+        tariffs.push(event);
+        continue;
+      }
+      if (!history.has(event.student)) history.set(event.student, []);
+      history.get(event.student).push(event);
+      const key = event.student + ":" + event.month;
+      if (event.kind === "pay") cash.set(key, event);
+      if (event.kind === "void") cash.delete(key);
+    }
+    const receipts = [...cash.values()]
+      .filter((x) => x.day?.slice(0, 7) === month)
+      .sort((a, b) => b.day.localeCompare(a.day));
+    const income = receipts.reduce((sum, x) => sum + x.cents, 0);
+    const end = future ? currentMonth : month;
+    const series = Array.from({ length: 6 }, (_, i) => ({
+      month: shift(end, i - 5),
+      members: 0,
+      active: 0,
+    })).filter((x) => x.month >= start);
+    const points = new Map(series.map((x) => [x.month, x]));
+    const open = [],
+      rows = [];
+    for (const p of people) {
+      const own = history.get(p.id) || [],
+        ledger = [...tariffs, ...own];
+      const first = own.reduce(
+        (m, x) => (x.kind === "assign" && x.month < m ? x.month : m),
+        month,
+      );
+      const trained = new Set(
+        (p.done || [])
+          .map((x) => x.slice(-10))
+          .filter((x) => /^\d{4}-\d\d-\d\d$/.test(x) && x <= day)
+          .map((x) => x.slice(0, 7)),
+      );
+      for (let m = first; m <= month; m = shift(m, 1)) {
+        const entry = due(ledger, p.id, m, day);
+        const member = !!(entry.paid || entry.rate);
+        const active = member && trained.has(m);
+        const point = points.get(m);
+        if (point && member) {
+          point.members++;
+          if (active) point.active++;
+        }
+        if (entry.rate && !entry.paid && m <= end)
+          open.push({ ...entry, p, month: m });
+        if (m === month) rows.push({ ...entry, p, member, active });
+      }
+    }
+    open.sort(
+      (a, b) =>
+        a.month.localeCompare(b.month) ||
+        a.p.name.localeCompare(b.p.name, "es"),
+    );
+    const sum = (rows) => rows.reduce((s, x) => s + x.cents, 0);
+    return {
+      future,
+      series,
+      rows,
+      open,
+      receipts,
+      income,
+      paid: sum(rows.filter((x) => x.paid)),
+      pending: sum(rows.filter((x) => !x.paid)),
+      outstanding: sum(open),
+      late: sum(open.filter((x) => x.status === "Vencida")),
+    };
+  }
   function apply(list, x, people, by, day = today()) {
     const {
       kind,
@@ -120,6 +199,6 @@ const fees = (() => {
       };
     fail("Operación de cuota inválida.");
   }
-  return { today, shift, methods, payURL, subURL, rates, due, apply };
+  return { today, shift, methods, payURL, subURL, rates, due, report, apply };
 })();
 if (typeof module !== "undefined") module.exports = fees;
