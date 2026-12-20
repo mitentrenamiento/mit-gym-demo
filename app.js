@@ -224,7 +224,7 @@ demo.personal ??= {
   done: [],
   read: [],
 };
-let studentPanel = false;
+let studentPanel = !key && !!demo.coach;
 const managing = () =>
   state.admin || (state.coach && (studentPanel || !state.personal));
 const icon = (name) => `<i data-lucide="${name}"></i>`;
@@ -654,11 +654,29 @@ async function save(action, data) {
       `<p>Guardá esta clave y compartila solo con ${esc(data)}. Se muestra una sola vez.</p><textarea readonly>${state.invite}</textarea>`,
     );
 }
+const scheduledOn = (plan, day = fees.today()) =>
+  plan.days?.includes((new Date(day + "T12:00Z").getUTCDay() + 6) % 7);
+const weekLabel = (plan) =>
+  !plan.days?.length
+    ? "Días libres"
+    : plan.days.length === 7
+      ? "Todos los días"
+      : plan.days.map((i) => weekdays[i].slice(0, 3)).join(" · ");
+function weekPicker(plan) {
+  return `<fieldset class="planDays"><legend>Días de entrenamiento</legend><div>${weekdays.map((name, i) => `<label><input type="checkbox" aria-label="${name}" name="days" value="${i}" ${plan?.days?.includes(i) ? "checked" : ""}><span>${name.slice(0, 2)}</span></label>`).join("")}</div><small>Elegí uno o más días. Dejá todos sin marcar para una rutina libre.</small></fieldset>`;
+}
 function hero() {
-  const plan = person.plans[planIndex] || person.plans[0];
+  const today = fees.today();
+  const scheduled = person.plans.filter((p) => scheduledOn(p, today));
+  const available = scheduled.length
+    ? scheduled
+    : person.plans.filter((p) => !p.days?.length);
+  const plan = available[planIndex] || available[0];
+  if (!plan && person.plans.length)
+    return `<section class="hero"><b>ENTRENAMIENTO DE HOY</b><h3>Día libre</h3><div class="bottom">${btn("go:1", "Ver todos los planes", "calendar-days", "primary")}</div></section>`;
   if (!plan)
     return `<section class="hero"><b>PLAN DE ENTRENAMIENTO</b><h3>Sin plan asignado</h3>${state.coach ? btn("plan", "Crear plan", "plus", "primary") : "Tu entrenador puede asignarte una rutina."}</section>`;
-  return `<section class="hero"><b><span></span> ${managing() ? "PLAN ASIGNADO" : "ENTRENAMIENTO DE HOY"}</b><h3>${esc(plan.title)}</h3><div class="meta">${icon("clock")} ${plan.minutes} min <em></em>${icon("dumbbell")} ${plan.items.length} ejercicio${plan.items.length === 1 ? "" : "s"}</div><div class="bottom">${btn("work:" + plan.id, managing() ? "Ver rutina" : person.done.includes(plan.id + fees.today()) ? "Completado" : "Empezar rutina", person.done.includes(plan.id + fees.today()) ? "check" : "play", "primary")}<div>${person.plans.map((p, i) => `<button aria-label="Rutina ${i + 1}" data-act="slide:${i}" class="dot ${plan === p ? "on" : ""}"></button>`).join("")}</div></div></section>`;
+  return `<section class="hero"><b><span></span> ${managing() ? "PLAN ASIGNADO" : scheduled.length ? "HOY · " + weekdays[(new Date(today + "T12:00Z").getUTCDay() + 6) % 7].toUpperCase() : "RUTINA LIBRE"}</b><h3>${esc(plan.title)}</h3><div class="meta">${icon("clock")} ${plan.minutes} min <em></em>${icon("dumbbell")} ${plan.items.length} ejercicio${plan.items.length === 1 ? "" : "s"}</div><div class="bottom">${btn("work:" + plan.id, managing() ? "Ver rutina" : person.done.includes(plan.id + fees.today()) ? "Completado" : "Empezar rutina", person.done.includes(plan.id + fees.today()) ? "check" : "play", "primary")}<div>${available.map((p, i) => `<button aria-label="Rutina ${i + 1}" data-act="slide:${i}" class="dot ${plan === p ? "on" : ""}"></button>`).join("")}</div></div></section>`;
 }
 let activityMonth, activityDay;
 function activityCalendar() {
@@ -1404,8 +1422,148 @@ function feeAction(a, id) {
       "Anular registro",
     );
 }
+let focusGroup = "",
+  reviewDay = "";
+const elapsedDays = (from, to) =>
+  (Date.parse(to) - Date.parse(from)) / 86400000;
+function followUp(today = fees.today()) {
+  const month = today.slice(0, 7),
+    ledger = finance(),
+    rates = ledger.filter((e) => e.kind === "rate");
+  const groups = {
+    new: {
+      label: "Sin plan",
+      icon: "clipboard-plus",
+      hint: "Alumnos que necesitan su primera rutina o una nueva asignación.",
+      rows: [],
+    },
+    today: {
+      label: "Entrenan hoy",
+      icon: "calendar-days",
+      hint: "Alumnos con rutina programada para hoy. Las rutinas libres no se cuentan.",
+      rows: [],
+    },
+    idle: {
+      label: "Sin actividad",
+      icon: "activity",
+      hint: "7 días o más sin registrar una rutina completa desde la última sesión o la primera asignación conocida.",
+      rows: [],
+    },
+    unpaid: {
+      label: "Cuotas pendientes",
+      icon: "wallet",
+      hint: "Cuotas sin pagar hasta este mes. Vencen el día 10 de cada mes.",
+      rows: [],
+    },
+  };
+  for (const p of state.people) {
+    const add = (group, detail, sort, extra = "") =>
+      groups[group].rows.push({ p, detail, sort, extra });
+    if (p.accessStatus !== "Bloqueado") {
+      if (!p.plans.length) add("new", "Crear plan", p.name);
+      const scheduled = p.plans.filter((plan) => scheduledOn(plan, today));
+      if (scheduled.length) {
+        const pending = scheduled.filter(
+          (plan) => !p.done.includes(plan.id + today),
+        );
+        add(
+          "today",
+          pending.length
+            ? "Pendiente · " + pending.map((x) => x.title).join(", ")
+            : "Completado · " + scheduled.map((x) => x.title).join(", "),
+          (pending.length ? "0" : "1") + p.name,
+        );
+      }
+      const last = p.done
+        .map((x) => x.slice(-10))
+        .filter((d) => /^\d{4}-\d\d-\d\d$/.test(d) && d <= today)
+        .sort()
+        .at(-1);
+      const first = p.plans
+        .map((x) => x.assigned)
+        .filter(Boolean)
+        .sort()[0];
+      const days = elapsedDays(last || first, today);
+      if (p.plans.length && days >= 7)
+        add(
+          "idle",
+          last
+            ? days + " días sin registrar · Última sesión " + fmt(last)
+            : "Sin sesiones desde hace " + days + " días",
+          last || first,
+        );
+    }
+    const own = ledger.filter((e) => e.student === p.id);
+    const start = own.reduce(
+      (m, x) => (x.kind === "assign" && x.month < m ? x.month : m),
+      month,
+    );
+    if (own.length)
+      for (let m = start; m <= month; m = fees.shift(m, 1)) {
+        const { rate, paid, status, cents } = fees.due(
+          [...rates, ...own],
+          p.id,
+          m,
+          today,
+        );
+        if (rate && !paid)
+          add(
+            "unpaid",
+            status + " · " + monthLabel(m) + " · " + money(cents),
+            m,
+            m,
+          );
+      }
+  }
+  for (const group of Object.values(groups))
+    group.rows.sort(
+      (a, b) =>
+        a.sort.localeCompare(b.sort, "es") ||
+        a.p.name.localeCompare(b.p.name, "es"),
+    );
+  return groups;
+}
+function dashboard() {
+  reviewDay = fees.today();
+  const groups = followUp(reviewDay);
+  const active =
+    focusGroup ||
+    Object.keys(groups).find((k) => groups[k].rows.length) ||
+    "new";
+  const group = groups[active];
+  return `<section class="follow"><div class="head"><h2>Seguimiento</h2><small>${state.people.length} alumno${state.people.length === 1 ? "" : "s"}</small></div>
+ <div class="counters">${Object.entries(groups)
+   .map(
+     ([k, g]) =>
+       `<button data-act="focus:${k}" aria-pressed="${k === active}"><span>${icon(g.icon)}<b>${g.rows.length}</b></span>${g.label}</button>`,
+   )
+   .join("")}</div>
+ <small>${group.hint}</small>
+ <div class="followList">${group.rows.map(({ p, detail, extra }) => `<button data-act="follow:${active}:${esc(p.id)}:${esc(extra)}"><span class="grow"><strong>${esc(p.name)}</strong><small>${esc(detail)}</small></span>${icon("chevron-right")}</button>`).join("") || empty("Nada pendiente en esta categoría.")}</div></section>`;
+}
+function openFollow(action) {
+  if (!isTrainer()) return;
+  const [, group, id, extra] = action.split(":");
+  const student = state.people.find((p) => p.id === id);
+  if (!student) return;
+  if (group === "unpaid") {
+    billMonth = extra;
+    return manageFee(id);
+  }
+  studentPanel = true;
+  selected = id;
+  planIndex = 0;
+  chooseMetric(student);
+  activityMonth = activityDay = null;
+  page = group === "idle" ? 2 : 1;
+  render();
+  window.scrollTo(0, 0);
+  if (group === "new") return act("plan");
+}
 function render() {
+  if (!page) reviewDay = fees.today();
   if (page === 6 && !isTrainer()) page = 0;
+  const overview = isTrainer() && managing() && page === 0;
   const self = state.coach && !managing();
   person = self
     ? state.personal
@@ -1422,7 +1580,7 @@ function render() {
       ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", page < 6 && self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", page >= 6 || self ? "" : "chosen")}${btn("gym", "Gimnasio", "building-2", page === 6 ? "chosen" : "")}${btn("fees", "Cuotas", "wallet", page === 7 ? "chosen" : "")}</div>`
       : "";
   const plans = () =>
-    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
     `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && (feeReminder()?.unread || state.news.some((n) => !person.read.includes(n.id))) ? '<i class="new"></i>' : ""}${btn(
       "account",
@@ -1435,7 +1593,7 @@ function render() {
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
 <main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${btn("login", "Acceso con clave de MIT", "key-round", "outline")}</div>` : ""}${switcher || btn("fees", coach ? "Cuotas y membresías" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Cuotas y membresías" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
-${!person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
+${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
   lucide.createIcons();
 }
@@ -2025,6 +2183,12 @@ async function act(action, el) {
   }
   if (a.startsWith("fee")) return feeAction(a, id);
   switch (a) {
+    case "follow":
+      return openFollow(action);
+    case "focus":
+      if (!isTrainer()) return;
+      focusGroup = id;
+      break;
     case "gym":
       if (!isTrainer()) return;
       page = 6;
@@ -2101,7 +2265,8 @@ async function act(action, el) {
         field("Clave personal", "key", "", "password"),
         async (d) => {
           state = await request({}, d.key.trim());
-          studentPanel = false;
+          studentPanel = isTrainer();
+          focusGroup = "";
           planIndex = 0;
           key = d.key.trim();
           localStorage.setItem(sessionKey, key);
@@ -2123,7 +2288,8 @@ async function act(action, el) {
     case "mode":
       if (!state.coach || !state.personal || state.admin) return;
       studentPanel = id === "students";
-      page = studentPanel ? 1 : 0;
+      page = 0;
+      focusGroup = "";
       planIndex = 0;
       chooseMetric(
         studentPanel
@@ -2138,6 +2304,8 @@ async function act(action, el) {
       page = 0;
       planIndex = 0;
       state.coach = !state.coach;
+      studentPanel = isTrainer();
+      focusGroup = "";
       localStorage.demoMIT = JSON.stringify(state);
       break;
     case "slide":
@@ -2167,6 +2335,7 @@ async function act(action, el) {
         `<p class="owner">${managing() ? "Alumno · " + esc(person.name) : "Mi entrenamiento"}</p>` +
           field("Nombre del plan", "title", p?.title) +
           number("Duración en minutos", "minutes", p?.minutes || 60) +
+          weekPicker(p) +
           `<div id="moves">${(p?.items || [{}]).map(move).join("")}</div>` +
           btn("more", "Agregar ejercicio", "plus", "soft") +
           remove("plans", id),
@@ -2175,7 +2344,14 @@ async function act(action, el) {
           if (!items.length) throw Error("Agregá un ejercicio.");
           await update(
             "plans",
-            { id: id || uid(), title: d.title, minutes: +d.minutes, items },
+            {
+              id: id || uid(),
+              title: d.title,
+              minutes: +d.minutes,
+              days: new FormData(f).getAll("days").map(Number),
+              assigned: p ? p.assigned || null : fees.today(),
+              items,
+            },
             id,
           );
         },
@@ -2337,6 +2513,7 @@ document.onchange = (e) => {
   }
   if (e.target.id === "person") {
     selected = e.target.value;
+    if (!page && isTrainer() && managing()) page = 1;
     chooseMetric(state.people.find((p) => p.id === selected));
     planIndex = 0;
     render();
@@ -2368,7 +2545,11 @@ async function refresh() {
       !modal.open
     ) {
       if (state === demo && !next.coach) chooseMetric(next.people[0]);
+      if (state === demo) studentPanel = next.coach && !next.admin;
       state = next;
+      render();
+    } else if (!page && !modal.open && reviewDay !== fees.today()) {
+      planIndex = 0;
       render();
     }
   } catch (e) {
