@@ -6,7 +6,14 @@
       name="viewport"
       content="width=device-width,initial-scale=1,viewport-fit=cover"
     />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="MIT" />
     <meta name="theme-color" content="#032f46" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self' https://vmueritesuldonybxugj.supabase.co; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'"
+    />
     <title>MIT Entrenamiento y Salud</title><meta name="mit-supabase" content="https://vmueritesuldonybxugj.supabase.co" data-publishable="sb_publishable_SpOFHPXUdfaGWQO8YsvXxw_XAGXIggp">
     <link rel="manifest" href="app.webmanifest" />
     <link rel="apple-touch-icon" href="180.png" />
@@ -18,7 +25,11 @@
     <script defer src="app.js"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <aside id="network" hidden aria-live="polite">
+      <span></span><button type="button" data-act="retry">Reintentar</button>
+    </aside>
+    <div id="root"><p class="empty">Abriendo MIT…</p></div>
+    <noscript>Activá JavaScript para usar la aplicación.</noscript>
     <dialog></dialog>
     <div role="status"></div>
   </body>

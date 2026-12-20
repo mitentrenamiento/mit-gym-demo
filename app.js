@@ -250,10 +250,51 @@ function toast(t) {
   clearTimeout(el.timer);
   el.timer = setTimeout(() => (el.textContent = ""), 3900);
 }
+let syncing = false,
+  networkIssue = false;
+function connection(problem) {
+  networkIssue = problem;
+  const bar = $("#network");
+  if (!bar) return;
+  bar.hidden = !problem;
+  bar.querySelector("span").textContent = problem
+    ? navigator.onLine
+      ? "No se pudo actualizar. Revisá la conexión."
+      : "Sin conexión. Revisá el estado de los cambios al volver."
+    : "";
+}
+function loading() {
+  $("#root").innerHTML =
+    `<main class="entry"><section><img src="mit.jpg" alt="MIT Entrenamiento y Salud"><h2>${networkIssue ? "No pudimos abrir tu cuenta" : "Abriendo tu cuenta…"}</h2><p>${networkIssue ? "Tu sesión sigue guardada en este dispositivo. Volvé a intentar cuando tengas señal." : "Estamos consultando los datos del gimnasio."}</p>${networkIssue ? btn("retry", "Reintentar", "refresh-cw", "primary") : ""}${networkIssue ? btn("logout", "Cerrar sesión", "log-out", "link") : ""}</section></main>`;
+  lucide.createIcons();
+}
+async function exchange(url, options) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    const r = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      cache: "no-store",
+      redirect: "error",
+    });
+    if (r.status >= 500) throw Error();
+    const result = await r.json();
+    connection(false);
+    return { r, result };
+  } catch {
+    connection(true);
+    throw Error(
+      "No se pudo confirmar la operación. Revisá la conexión y el estado antes de volver a intentar.",
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 async function request(body = {}, auth = key) {
   if (publicDemo) throw Error("Demo sin conexión al servidor");
-  const r = cloud
-    ? await fetch(cloud.content + "/rest/v1/rpc/mit_gym", {
+  const { r, result } = cloud
+    ? await exchange(cloud.content + "/rest/v1/rpc/mit_gym", {
         method: "POST",
         headers: {
           apikey: cloud.dataset.publishable,
@@ -263,12 +304,11 @@ async function request(body = {}, auth = key) {
         cache: "no-store",
         redirect: "error",
       })
-    : await fetch("./api", {
+    : await exchange("./api", {
         method: "POST",
         headers: { Authorization: "Bearer " + auth },
         body: JSON.stringify(body),
       });
-  const result = await r.json();
   if (auth && (result.error || result.message) === "Clave de acceso inválida") {
     removeAccess(auth);
     if (key === auth) {
@@ -462,7 +502,19 @@ function accessPhone(mode = "signin", phone = "") {
       );
       if (!session) throw Error("No se pudo iniciar sesión.");
       localStorage.removeItem(deviceKey(n));
-      const result = await request({}, session);
+      let result;
+      try {
+        result = await request({}, session);
+      } catch (err) {
+        if (networkIssue) {
+          key = session;
+          localStorage.setItem(sessionKey, key);
+          modal.close();
+          loading();
+          return;
+        }
+        throw err;
+      }
       if (result.coach || result.people[0]?.phone !== n)
         throw Error("Revisá el número.");
       enterSession(session, result);
@@ -2073,9 +2125,9 @@ const restBar = `<div class="restBar">
  </div><small>Ajustá solo lo que cambie hoy. Marcá la serie para iniciar el descanso.</small>`;
 function clearWorkoutDrafts() {
   const owner = state.coach ? state.personal : person;
-  if (!owner) return;
+  if (!owner && state !== demo) return;
   for (const name of Object.keys(localStorage)) {
-    if (name.startsWith("mitWorkout:" + owner.id + ":"))
+    if (name.startsWith(owner ? "mitWorkout:" + owner.id + ":" : "mitWorkout:"))
       localStorage.removeItem(name);
   }
 }
@@ -2382,8 +2434,17 @@ async function act(action, el) {
       );
     case "push":
       return togglePush(el);
+    case "retry":
+      if (!key) {
+        connection(!navigator.onLine);
+        return;
+      }
+      return refresh();
     case "logout":
-      await stopPush().catch(() => {});
+      await Promise.race([
+        stopPush().catch(() => {}),
+        new Promise((r) => setTimeout(r, 1800)),
+      ]);
       clearWorkoutDrafts();
       localStorage.removeItem(sessionKey);
       location.reload();
@@ -2627,8 +2688,9 @@ document.onchange = (e) => {
   }
 };
 async function refresh() {
-  if (!key) return;
+  if (!key || syncing) return;
   const token = key;
+  syncing = true;
   try {
     if (modal.open) {
       await request({ action: "check_session" });
@@ -2656,30 +2718,39 @@ async function refresh() {
     }
   } catch (e) {
     if (token !== key) return;
-    toast("No se pudo actualizar. " + e.message);
-    if (state === demo) {
-      state = demo;
-      page = 0;
-      studentPanel = false;
-      selected = null;
-
-      key = "";
-      render();
-    }
+    connection(true);
+    if (state === demo) loading();
+  } finally {
+    syncing = false;
   }
 }
-if (key) refresh();
-else render();
+if (key) {
+  loading();
+  refresh();
+} else render();
 if (!publicDemo) {
-  setInterval(refresh, 20000);
+  setInterval(() => {
+    if (!document.hidden && navigator.onLine) refresh();
+  }, 20000);
+  window.addEventListener("offline", () => connection(true));
+  window.addEventListener("online", () => {
+    if (key) refresh();
+    else connection(false);
+  });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refresh();
   });
   window.addEventListener("storage", (e) => {
-    if (e.key === sessionKey && key && e.newValue !== key) location.reload();
+    if (e.key === sessionKey && (e.newValue || "") !== key) location.reload();
   });
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js");
+if ("serviceWorker" in navigator)
+  navigator.serviceWorker
+    .register("./sw.js", { updateViaCache: "none" })
+    .catch(() => {
+      if (navigator.onLine)
+        toast("No se pudo preparar el acceso sin conexión.");
+    });
 
 navigator.serviceWorker?.addEventListener("message", (e) => {
   if (e.data === "mit-news" && key) {
