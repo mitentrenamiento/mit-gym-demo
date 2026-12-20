@@ -1542,16 +1542,10 @@ html[data-demo] footer {
 .financeForm p {
   line-height: 1.55;
 }
-.mpLink {
-  display: block;
-  padding: 14px;
-  background: var(--brand);
-  border-radius: 12px;
-  color: white;
-  text-decoration: none;
-  margin-top: 12px;
-  text-align: center;
-  font-weight: bold;
+.accounts > button[data-act^="feeWa"] {
+  margin-top: 14px;
+  width: 100%;
+  white-space: normal;
 }
 @media (max-width: 600px) {
   .workspace button {

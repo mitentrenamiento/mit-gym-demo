@@ -1344,6 +1344,13 @@ function monthBar() {
 function feeStatus(status) {
   return `<span class="feeBadge ${status === "Pagada" ? "settled" : status === "Vencida" ? "late" : ""}">${status}</span>`;
 }
+function whatsappOptions() {
+  if (!key || !person.phone || state.coach) return "";
+  return `<section class="accounts"><h2>Avisos por WhatsApp</h2>
+  <p>MIT Entrenamiento y Salud podrá avisarte al +${esc(person.phone)} los días 2, 8 y 11 si la cuota del mes sigue impaga. Podés desactivarlo acá cuando quieras.</p>
+  <small>El gimnasio está preparando el envío. Tu elección queda guardada.</small>
+  ${state.wa ? btn("feeWaOff", "Desactivar avisos de cuota", "bell-off", "outline") : btn("feeWaOn", "Quiero recibir avisos por WhatsApp", "message-circle", "soft")}</section>`;
+}
 function studentFee() {
   const { paid, rate, cents, status } = fees.due(
     finance(),
@@ -1351,26 +1358,13 @@ function studentFee() {
     billMonth,
   );
   const plan = paid || rate;
-  const links =
-    key && !paid && rate && billMonth === fees.today().slice(0, 7)
-      ? [
-          [rate.payUrl, fees.payURL, "Pagar con Mercado Pago"],
-          [rate.subUrl, fees.subURL, "Ver suscripción mensual"],
-        ]
-          .map(([url, pattern, title]) =>
-            url && pattern.test(url)
-              ? `<a class="mpLink" href="${esc(url)}" rel="noopener noreferrer" target="_blank">${title} ↗</a>`
-              : "",
-          )
-          .join("")
-      : "";
   const history = finance()
     .filter((x) => x.student === person.id && ["pay", "void"].includes(x.kind))
     .reverse();
   return `<section class="accounts">${monthBar()}<div class="feeCard">${feeStatus(status)}<h2>${plan ? esc(plan.title) : "Consultá al entrenador"}</h2>
  ${plan ? `<strong>${money(cents)}</strong><small>${paid ? esc(paid.method) + " · " + fmt(paid.day) : "Vence el 10 de " + monthLabel(billMonth)}</small>` : ""}</div>
- ${links ? `<p>Verificá el destinatario, el monto y la fecha en Mercado Pago. Si ya pagaste o tenés débito automático, evitá pagar dos veces. El gimnasio confirma los pagos manualmente.</p>${links}` : !paid && rate ? "<p>Consultá al gimnasio para abonar o confirmar un pago.</p>" : ""}
- </section><section><h2>Historial de pagos</h2>${history.map(paymentLine).join("") || empty("No hay pagos registrados.")}</section>`;
+ ${!paid && rate ? "<p>Pagá al entrenador en efectivo o por transferencia. Cuando confirme el pago, lo vas a ver en tu historial. Si ya pagaste, consultale antes de volver a pagar.</p>" : ""}
+ </section>${whatsappOptions()}<section><h2>Historial de pagos</h2>${history.map(paymentLine).join("") || empty("No hay pagos registrados.")}</section>`;
 }
 function paymentLine(x) {
   return `<div class="row"><div class="grow"><strong>${monthLabel(x.month)}</strong><small>${fmt(x.day)} · ${x.kind === "void" ? "Registro anulado" : esc(x.method)}${state.coach ? " · " + (x.by === "admin" ? "Admin" : "Entrenador") : ""}</small></div>${x.kind === "pay" ? money(x.cents) : ""}</div>`;
@@ -1388,7 +1382,7 @@ function memberChart(series) {
  ${series.length === 1 ? "<small>El gráfico se ampliará al registrar más meses.</small>" : ""}</section>`;
 }
 function incomePanel(r) {
-  const methods = fees.methods
+  const methods = [...new Set(r.receipts.map((x) => x.method))]
     .map((method) => ({
       method,
       total: r.receipts.reduce(
@@ -1429,13 +1423,6 @@ function filterFees() {
   }
   if ($("#noFees")) $("#noFees").hidden = count !== 0;
 }
-function paymentSetup(rates) {
-  if (!key) return "";
-  const count = (field) => rates.filter((r) => r[field]).length;
-  return `<details class="balance"><summary>Mercado Pago · Enlaces configurados</summary>
- <p>Pago único en ${count("payUrl")} de ${rates.length} membresías · Suscripción mensual en ${count("subUrl")} de ${rates.length}.</p>
- <small>${isTrainer() ? "Para configurar el cobro, creá o editá la membresía y abrí «Mercado Pago del entrenador»." : "El entrenador gestiona los enlaces desde cada membresía."} Confirmá cada pago recibido antes de registrarlo en MIT. La app no inicia débitos ni confirma cobros automáticamente.</small></details>`;
-}
 function billingPage() {
   if (!state.coach) return studentFee();
   const list = finance(),
@@ -1462,8 +1449,8 @@ function billingPage() {
  <small>Cuotas de ${monthLabel(billMonth)} · Pagadas (${rows.filter((x) => x.paid).length}) · Vencidas (${rows.filter((x) => x.status === "Vencida").length}) · ${rows.filter((x) => !x.member).length} sin membresía</small>
  ${future ? "" : balancePanel(r)}</section>${future ? "" : memberChart(r.series)}
  <section class="accounts"><div class="head"><h2>Membresías</h2>${billMonth >= m ? btn("feeRate", "Nueva", "plus", "soft") : ""}</div>
- ${rates.map((r) => `<div class="row"><div class="grow"><strong>${esc(r.title)}</strong><small>${money(r.cents)} por mes${r.payUrl ? " · Pago único" : ""}${r.subUrl ? " · Suscripción" : ""}</small></div>${billMonth >= m ? small("feeRate:" + r.plan, "pencil", "Editar membresía") : ""}</div>`).join("") || empty("Todavía no hay membresías para este mes.")}
- ${billMonth >= m ? paymentSetup(rates) : ""}</section><section class="accounts" id="studentFees"><h2>Cuotas de alumnos</h2>
+ ${rates.map((r) => `<div class="row"><div class="grow"><strong>${esc(r.title)}</strong><small>${money(r.cents)} por mes</small></div>${billMonth >= m ? small("feeRate:" + r.plan, "pencil", "Editar membresía") : ""}</div>`).join("") || empty("Todavía no hay membresías para este mes.")}
+ <small>Registrá cada pago en la ficha de la cuota después de recibir el efectivo o verificar la transferencia.</small></section><section class="accounts" id="studentFees"><h2>Cuotas de alumnos</h2>
  ${rows.length ? `<div class="feeTools"><input id="feeSearch" type="search" placeholder="Buscar alumno" aria-label="Buscar alumno" value="${esc(feeQuery)}"><select id="feeFilter" aria-label="Filtrar alumnos">${filters.map(([id, label]) => `<option value="${id}" ${feeFilter === id ? "selected" : ""}>${label}</option>`).join("")}</select></div><p id="noFees" hidden>Sin coincidencias.</p>` : ""}
  ${rows.map(({ p, rate, paid, status, cents, member, active }) => `<button class="feeRow" data-filters="${member ? (active ? "active" : "inactive") : "none"} ${paid ? "paid" : rate ? "pending" : ""} ${status === "Vencida" ? "late" : ""}" data-act="feePerson:${esc(p.id)}"><span class="grow"><strong>${esc(p.name)}</strong><small>${cents ? esc((paid || rate).title) + " · " + money(cents) : "Sin asignar"}</small>${member && !future ? `<small>${active ? "Con actividad" : "Sin actividad"} este mes</small>` : ""}</span>${feeStatus(status)}${icon("chevron-right")}</button>`).join("") || empty("Agregá alumnos para asignarles una membresía.")}</section>`;
 }
@@ -1479,26 +1466,16 @@ function postFee(event) {
 }
 function editRate(plan) {
   const r = fees.rates(finance(), billMonth).find((x) => x.plan === plan);
-  const urls =
-    isTrainer() && key
-      ? `<details><summary>Mercado Pago del entrenador</summary><p>Usá enlaces de tu cuenta por el importe indicado. Para suscripciones, verificá la fecha del débito y el precio en Mercado Pago. Cambiar la tarifa acá no modifica los débitos existentes.</p>
- <label>Pago único<input type="url" name="payUrl" placeholder="https://mpago.la/…" value="${esc(r?.payUrl || "")}"></label>
- <label>Suscripción mensual<input type="url" name="subUrl" placeholder="https://www.mercadopago.com.ar/subscriptions/checkout?preapproval_plan_id=…" value="${esc(r?.subUrl || "")}"></label>
- <small>La confirmación del pago es manual. No ingreses contraseñas ni claves.</small></details>`
-      : "";
   return popup(
     r ? "Editar membresía" : "Nueva membresía",
     `<div class="financeForm">${field("Nombre", "title", r?.title || "")}${field("Precio mensual en pesos", "price", r ? r.cents / 100 : "", "number", 'min="0.01" max="999999999.99" step="0.01" inputmode="decimal"')}
- <p>Vigente desde ${monthLabel(billMonth)}. Se aplica a las cuotas sin pagar. Las ya pagadas conservan su importe.</p>${urls}
- ${!isTrainer() && (r?.payUrl || r?.subUrl) ? "<p>Al guardar se quitan los enlaces de pago. El entrenador deberá actualizarlos.</p>" : ""}</div>`,
+ <p>Vigente desde ${monthLabel(billMonth)}. Se aplica a las cuotas sin pagar. Las ya pagadas conservan su importe.</p></div>`,
     (d) =>
       postFee({
         kind: "rate",
         title: d.title.trim(),
         plan: r?.plan || uid(),
         cents: Math.round(+d.price * 100),
-        payUrl: d.payUrl?.trim() || "",
-        subUrl: d.subUrl?.trim() || "",
       }),
   );
 }
@@ -1539,6 +1516,8 @@ function feeAction(a, id, period) {
     window.scrollTo(0, 0);
     return;
   }
+  if (!state.coach && key && (a === "feeWaOn" || a === "feeWaOff"))
+    return save("wa", a === "feeWaOn");
   if (!state.coach) return;
   if (a === "feeDebt") {
     billMonth = period;
@@ -1569,7 +1548,7 @@ function feeAction(a, id, period) {
     return popup(
       "Anular registro",
       title +
-        "<p>La cuota volverá a quedar pendiente. Esta acción no devuelve dinero ni cancela suscripciones.</p>",
+        "<p>La cuota volverá a quedar pendiente. Esta acción no devuelve dinero.</p>",
       () => postFee({ kind: "void", student: id }),
       "Anular registro",
     );

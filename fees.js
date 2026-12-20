@@ -7,11 +7,7 @@ const fees = (() => {
     new Date(Date.UTC(+m.slice(0, 4), +m.slice(5) - 1 + n, 1))
       .toISOString()
       .slice(0, 7);
-  const methods = ["Efectivo", "Transferencia", "Mercado Pago", "Tarjeta"];
-  const payURL =
-    /^https:\/\/(mpago\.(la|ar)|link\.mercadopago\.com\.ar)\/[A-Za-z0-9_-]+$/;
-  const subURL =
-    /^https:\/\/(www\.)?mercadopago\.com\.ar\/subscriptions\/checkout\?preapproval_plan_id=[A-Za-z0-9_-]+$/;
+  const methods = ["Efectivo", "Transferencia"];
   const current = (list, m) =>
     list.reduce(
       (v, x) => (x.month <= m && (!v || x.month >= v.month) ? x : v),
@@ -166,13 +162,8 @@ const fees = (() => {
         cents > 99999999999
       )
         fail("Revisá el nombre y el precio.");
-      if (
-        ((payUrl || subUrl) && by !== "coach") ||
-        (payUrl && !payURL.test(payUrl)) ||
-        (subUrl && !subURL.test(subUrl))
-      )
-        fail("Revisá los enlaces de Mercado Pago.");
-      return { ...evt, title: title.trim(), cents, plan, payUrl, subUrl };
+      if (payUrl || subUrl) fail("Solo se admiten pagos manuales.");
+      return { ...evt, title: title.trim(), cents, plan };
     }
     if (!people.some((p) => p.id === student)) fail("Alumno inválido");
     const { rate, paid } = due(list, student, month, day);
@@ -199,6 +190,6 @@ const fees = (() => {
       };
     fail("Operación de cuota inválida.");
   }
-  return { today, shift, methods, payURL, subURL, rates, due, report, apply };
+  return { today, shift, methods, rates, due, report, apply };
 })();
 if (typeof module !== "undefined") module.exports = fees;
