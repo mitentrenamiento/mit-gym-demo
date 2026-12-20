@@ -1,10 +1,11 @@
-const name = "mit-31";
+const name = "mit-32";
 const files = [
   "./",
   "./index.html",
   "./app.js",
   "./fees.js",
   "./notices.js",
+  "./pilot.js",
   "./exercises.js",
   "./style.css",
   "./gym.jpg",

@@ -2303,3 +2303,24 @@ html[data-demo] footer {
 
 .viewerCount { font-size: 13px; margin: 0 0 12px; }
 .viewerList .row { overflow-wrap: anywhere; }
+
+.privacyText, .pilotPanel { overflow-wrap:anywhere; }
+.privacyText p, .pilotPanel p {font-size: 14px; line-height:1.5}
+.pilotPanel details, details.privacyText {margin:12px 0; border-radius:12px; padding:13px; background:#eef5f8;}
+.pilotPanel summary, .privacyText summary {font-weight:800; cursor:pointer;}
+.pilotPanel label {display:block; margin-top:14px; font-size:14px}
+.pilotPanel select {display:block;width:100%; margin-top:6px;}
+label.accept,.pilotPanel label.accept {display:flex;align-items:flex-start;gap:10px;font-size:14px;line-height:1.45;}
+label.accept input {flex:none;margin:0;}
+.lifeTools {display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid #d2e0e4;padding-top:16px;}
+.lifeTools strong {width:100%}
+.modeInfo {background:#e6f4f7;font-weight:700;}
+footer {flex-wrap:wrap;}
+
+.occupancy {padding: 12px; background: #eef5f8; color: #07364c; margin: 14px 0; border-radius: 12px;}
+.occupancy summary {cursor:pointer; font-size:14px; font-weight:800}
+.occupancy div {display:flex; justify-content:space-between; gap:8px; padding-top:12px; font-size:13px}
+.turnAlerts button {padding:12px; margin-top:10px; font-weight:700; color:#063955; background:#e9f4fa; white-space:normal; overflow-wrap:anywhere}
+.pilotPanel select {background:white;}
+.privacyText a {color:#105476}
+@media(max-width:480px){ .turns [data-act^="wait:"] {max-width:112px;white-space:normal;font-size:12px; padding:8px} }
