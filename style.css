@@ -712,6 +712,7 @@ p {
   white-space: pre-wrap;
 }
 [role="status"]:not(:empty) {
+  pointer-events: none;
   position: fixed;
   bottom: 100px;
   left: 50%;

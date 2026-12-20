@@ -1233,6 +1233,25 @@ const shortName = (name) =>
     .map((n, i) => (i === 0 ? n : n[0] + "."))
     .join(" ")
     .slice(0, 70);
+function recordDivision(studentId, previous) {
+  const sex = state.people.find((p) => p.id === studentId)?.profile?.sex;
+  if (divisions.includes(sex)) return sex;
+  return previous && (previous.student || "") === studentId
+    ? previous.division
+    : null;
+}
+function recordHint(studentId, previous) {
+  const division = recordDivision(studentId, previous);
+  if (division)
+    return (
+      "Se publicará en " +
+      (division === "Femenino" ? "Mujeres" : "Hombres") +
+      "."
+    );
+  return studentId
+    ? "Para publicar, la ficha del alumno debe indicar Femenino o Masculino en Sexo."
+    : "";
+}
 function editRecord(id) {
   if (!isTrainer()) return;
   const r = state.records.find((x) => x.id === id);
@@ -1244,13 +1263,7 @@ function editRecord(id) {
     id ? "Editar marca" : "Registrar marca",
     `<div class="owner"><strong>${esc(title)}</strong>${divisions.map((d) => divisionLeader(marksFor(title), d)).join("")}</div>
  <label>Alumno<select id="recordStudent" name="student" ${r && !r.student ? "" : "required"}><option value="">${r && !r.student ? "Conservar marca anterior" : "Elegí un alumno"}</option>${members.map((p) => `<option value="${p.id}" ${p.id === r?.student ? "selected" : ""}>${esc(p.name)}${members.filter((x) => x.name === p.name).length > 1 ? " · " + p.id.slice(-6) : ""}</option>`).join("")}</select></label>` +
-      choices(
-        "Categoría pública",
-        "division",
-        divisions,
-        r?.division,
-        "Elegí una categoría",
-      ) +
+      `<small id="recordHint" data-previous="${esc(id || "")}" aria-live="polite">${recordHint(r?.student || "", r)}</small>` +
       field("Nombre o alias visible para todos", "athlete", r?.athlete) +
       field(
         "Marca en kg",
@@ -1264,7 +1277,11 @@ function editRecord(id) {
         ? remove("records", id)
         : "<small>La marca más alta queda primera. Las anteriores se conservan en la clasificación.</small>"),
     async (d) => {
-      if (!divisions.includes(d.division)) throw Error("Elegí una categoría.");
+      const division = recordDivision(d.student, r);
+      if (!division)
+        throw Error(
+          recordHint(d.student, r) || "Elegí un alumno con ficha completa.",
+        );
       const athlete = d.athlete.trim();
       if (!athlete) throw Error("Completá el nombre público.");
       if (
@@ -1277,7 +1294,7 @@ function editRecord(id) {
         {
           id: id || uid(),
           student: d.student || null,
-          division: d.division,
+          division,
           title,
           athlete,
           value: +d.value,
@@ -2646,10 +2663,10 @@ document.onchange = (e) => {
   if (e.target.matches(".hoursDay select")) enableTimes(e.target);
   if (e.target.id === "recordStudent") {
     const student = state.people.find((p) => p.id === e.target.value);
-    const sex = student?.profile?.sex;
-    modal.querySelector("[name=division]").value = divisions.includes(sex)
-      ? sex
-      : "";
+    const previous = state.records.find(
+      (x) => x.id === $("#recordHint").dataset.previous,
+    );
+    $("#recordHint").textContent = recordHint(e.target.value, previous);
     if (student)
       modal.querySelector("[name=athlete]").value = shortName(student.name);
   }
