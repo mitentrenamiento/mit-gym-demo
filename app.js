@@ -155,12 +155,14 @@ function example() {
         title: "Nuevo horario los sábados",
         body: "A partir de esta semana abrimos de 8 a 14 h.",
         date: date(),
+        expiresAt: Date.now()+86400000,
       },
       {
         id: uid(),
         title: "Desafío de fuerza",
         body: "Inscribite en recepción para participar del próximo desafío.",
-        date: date(-2),
+        date: date(),
+        expiresAt: Date.now()+72000000,
       },
     ],
   };
@@ -246,7 +248,7 @@ const empty = (t) => `<p class="empty">${t}</p>`;
 const head = (name, i, link) =>
   `<div class="head"><h2>${icon(icons[i])}${name}</h2>${link ? btn("go:" + i, link, "arrow-up-right", "link") : ""}</div>`;
 function toast(t) {
-  const el = $("[role=status]");
+  const el = $("body > [role=status]");
   el.textContent = t;
   clearTimeout(el.timer);
   el.timer = setTimeout(() => (el.textContent = ""), 3900);
@@ -646,9 +648,19 @@ function initialLogs(p, logs = []) {
   ];
 }
 async function save(action, data) {
-  if (key)
-    state = await request({ action, data, id: person?.id, rev: state.rev });
-  else {
+  if (key) {
+    let rev = state.rev;
+    if (action === "news") {
+      const auth = key, form = modal.querySelector("form");
+      const latest = await request({}, auth);
+      if (key !== auth || !modal.open || !form?.isConnected) return;
+      const id = data[0].id;
+      if (id && latest.news.find((x) => x.id === id)?.stamp !== state.news.find((x) => x.id === id)?.stamp)
+        throw Error("El aviso cambió o venció. Cerralo y actualizá la página.");
+      rev = latest.rev;
+    }
+    state = await request({ action, data, id: person?.id, rev });
+  } else {
     if (action === "workout") {
       const [planId, day, rows] = data,
         token = planId + day;
@@ -694,7 +706,12 @@ async function save(action, data) {
         read: [],
         logs: [],
       });
-    else if (["equipment", "hours", "news"].includes(action))
+    else if (action === "news") {
+      if (!isTrainer()) throw Error("Solo el entrenador puede publicar avisos.");
+      const news = noticeStore.apply(state.news, data, fees.today());
+      localStorage.demoMIT = JSON.stringify({...state, news});
+      state.news = news;
+    } else if (["equipment", "hours"].includes(action))
       state[action] = data;
     else if (action === "profile") {
       person.profile = data;
@@ -1357,26 +1374,151 @@ async function togglePush(el) {
   }
 }
 const scheduleNotices = ["Feriado", "Cierre", "Cambio de horario"];
+const photoSrc = (photo) => "data:image/jpeg;base64," + photo;
+const photoCache = new Map();
+function getNoticePhoto(n) {
+  if (!key) return Promise.resolve(n.photo);
+  const k = n.id + ":" + n.stamp;
+  if (!photoCache.has(k)) {
+    const task = request({action:"news_photo", data:[n.id, n.stamp]})
+      .then(({photo}) => {
+        if (!photo) throw Error("Foto no disponible");
+        return photo;
+      }).catch((e) => { photoCache.delete(k); throw e; });
+    photoCache.set(k, task);
+  }
+  return photoCache.get(k);
+}
+function showPhoto(img, n) {
+  getNoticePhoto(n).then((photo) => {
+    if (img.isConnected && photo && noticeStore.expiry(n) > Date.now())
+      img.src = photoSrc(photo);
+  }).catch(() => { img.alt = "Foto no disponible. Volvé a abrir el aviso."; });
+}
+async function preparePhoto(file) {
+  if (file.size > 20000000 || !/^image\/(jpeg|png|webp|heic|heif|avif)$/i.test(file.type))
+    throw Error("Elegí una foto de hasta 20 MB en un formato compatible, como JPG o PNG.");
+  const image = new Image();
+  image.src = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(Error("No se pudo leer la foto."));
+    reader.readAsDataURL(file);
+  });
+  try { await image.decode(); }
+  catch { throw Error("No se pudo abrir la foto. Probá con JPG o PNG."); }
+  const canvas = document.createElement("canvas");
+  for (const side of [1440, 1100, 850, 620]) {
+    const scale = Math.min(1, side / Math.max(image.naturalWidth, image.naturalHeight));
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const photo = canvas.toDataURL("image/jpeg", 0.84).split(",")[1];
+    if (photo?.startsWith("/9j/") && photo.length <= 400000) return photo;
+  }
+  throw Error("No se pudo reducir la foto. Elegí otra imagen.");
+}
+function noticeDeadline(n) {
+  return "Hasta el " + new Date(noticeStore.expiry(n)).toLocaleString("es-AR", {
+    day:"numeric", month:"short", hour:"2-digit", minute:"2-digit",
+    timeZone:"America/Argentina/Buenos_Aires",
+  });
+}
+let expiryTimer;
+function syncNotices() {
+  clearTimeout(expiryTimer);
+  const live = new Set(state.news.map((n) => n.id + ":" + n.stamp));
+  for (const k of photoCache.keys()) if (!live.has(k)) photoCache.delete(k);
+  for (const img of document.querySelectorAll("#root img[data-notice]")) {
+    const n = state.news.find((x) => x.id === img.dataset.notice);
+    if (n) showPhoto(img, n);
+  }
+  if (state.news.length) expiryTimer = setTimeout(expireNotices,
+    Math.max(0,Math.min(...state.news.map(noticeStore.expiry))-Date.now()+5));
+}
+function expireNotices() {
+  const live = noticeStore.active(state.news);
+  if (live.length === state.news.length) return;
+  if (modal.open && modal.querySelector("[data-open-notice]") &&
+      !live.some((n) => n.id === modal.querySelector("[data-open-notice]").dataset.openNotice)) {
+    modal.close();
+    modal.replaceChildren();
+    toast("El aviso cumplió 24 horas.");
+  }
+  state.news = live;
+  if (state === demo && !key) localStorage.demoMIT = JSON.stringify(state);
+  render();
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && (!key || state !== demo)) expireNotices();
+});
 function noticeForm(n) {
+  let photo, busy = false;
+  const hasImage = () => photo === undefined ? !!n?.hasPhoto : !!photo;
   const match = n?.title.match(/^(Feriado|Cierre|Cambio de horario) · (\d{2}\/\d{2}\/\d{4})$/);
   const kind = match?.[1] || "";
   const affected = match ? match[2].split("/").reverse().join("-") : fees.today();
   popup(
-    "Aviso",
-    `<label>Tipo de aviso<select name="kind"><option value="">General</option>${scheduleNotices.map((k) => `<option ${k === kind ? "selected" : ""}>${k}</option>`).join("")}</select></label>` +
+    n ? "Editar aviso" : "Publicar aviso",
+    `<small ${n ? 'data-open-notice="' + esc(n.id) + '"' : ""}>${n ? noticeDeadline(n) + " · Editar conserva el vencimiento." : "Visible durante 24 horas desde la publicación."}</small><label>Tipo de aviso<select name="kind"><option value="">General</option>${scheduleNotices.map((k) => `<option ${k === kind ? "selected" : ""}>${k}</option>`).join("")}</select></label>` +
       field("Título", "title", match ? "" : n?.title) +
       field("Fecha afectada", "affected", affected, "date") +
       `<small id="noticeHint">Se publicará en Avisos. Los turnos y horarios se mantienen.</small>
-      <label>Mensaje<textarea required name="body" maxlength="2000">${esc(n?.body || "")}</textarea></label>` +
+      <label>Mensaje<textarea name="body" maxlength="2000">${esc(n?.body || "")}</textarea></label>
+      <div class="photoBox">
+        <img class="noticeImage" alt="Vista previa de la foto" hidden>
+        <input id="noticeFile" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif" hidden>
+        <button type="button" class="soft" id="pickPhoto">${icon("image-plus")}<span>Agregar foto</span></button>
+        <button type="button" class="link" id="dropPhoto" hidden>Quitar foto</button>
+        <small aria-live="polite"></small>
+      </div>` +
       remove("news", n?.id),
     (d) => {
+      if (busy) throw Error("Esperá a que se prepare la foto.");
       const title = d.kind ? d.kind + " · " + when(d.affected) : d.title.trim();
-      if (!title || !d.body.trim()) throw Error("Completá el título y el mensaje.");
-      return update("news", { title, body: d.body.trim(), id: uid(), date: fees.today() }, n?.id);
+      if (!hasImage() && (!title || !d.body.trim())) throw Error("Completá el título y el mensaje o agregá una foto.");
+      return save("news", [{op:n ? "edit" : "create", id:n?.id, title:title || "Foto del gimnasio",
+        body:d.body.trim() || "Foto adjunta", photo}]);
     },
-    "Publicar",
+    n ? "Guardar cambios" : "Publicar",
   );
-  const f = modal.querySelector("form").elements;
+  const form = modal.querySelector("form"), f = form.elements;
+  const file = $("#noticeFile"), pick = $("#pickPhoto"), drop = $("#dropPhoto"),
+    message = form.querySelector(".photoBox small");
+  let preview = form.querySelector(".noticeImage");
+  f.title.required = false;
+  function display() {
+    pick.querySelector("span").textContent = hasImage() ? "Cambiar foto" : "Agregar foto";
+    drop.hidden = !hasImage();
+    preview.hidden = !hasImage();
+    if (photo) preview.src = photoSrc(photo);
+    else if (hasImage()) showPhoto(preview, n);
+    else preview.removeAttribute("src");
+  }
+  function replacePhoto(value) {
+    photo = value;
+    const fresh = preview.cloneNode(false);
+    preview.replaceWith(fresh);
+    preview = fresh;
+    message.textContent = "";
+    display();
+  }
+  pick.onclick = () => file.click();
+  drop.onclick = () => replacePhoto(null);
+  file.onchange = async () => {
+    const selected = file.files[0];
+    if (!selected) return;
+    file.value = "";
+    busy = pick.disabled = drop.disabled = form.querySelector("button.primary").disabled = true;
+    message.textContent = "Preparando foto…";
+    try { replacePhoto(await preparePhoto(selected)); }
+    catch (err) { message.textContent = err.message; }
+    finally { busy = pick.disabled = drop.disabled = form.querySelector("button.primary").disabled = false; }
+  };
+  display();
   const change = () => {
     const special = !!f.kind.value;
     f.title.disabled = special;
@@ -1393,17 +1535,39 @@ function noticeForm(n) {
   f.kind.onchange = change;
   change();
 }
+const viewers = (id, people = state.people) =>
+  people.filter((p) => p.read?.includes(id)).sort((a,b) => a.name.localeCompare(b.name,"es"));
+function viewerList(id, people) {
+  const list = viewers(id, people);
+  return `<strong>Visto por ${list.length} de ${people.length} alumnos</strong>
+    ${list.map((p) => `<div class="row">${icon("check-check")}${esc(p.name)}</div>`).join("") || empty("Todavía nadie abrió el aviso.")}`;
+}
+async function refreshViewers(el) {
+  if (!key || !isTrainer()) return;
+  const auth = key, id = el.dataset.openNotice;
+  const latest = await request({}, auth);
+  if (key !== auth || !el.isConnected || !modal.open || !latest.coach || latest.admin) return;
+  if (!latest.news.some((n) => n.id === id)) {
+    modal.close();
+    toast("El aviso ya no está disponible.");
+    return;
+  }
+  el.innerHTML = viewerList(id,latest.people);
+  const count = document.querySelector('[data-act="viewers:' + id + '"]');
+  if (count) count.textContent = "Visto por " + viewers(id,latest.people).length;
+  lucide.createIcons();
+}
 function notices() {
   const personalNotice = feeNoticeRow();
-  return `<section>${head("Avisos", 4, page ? "" : "Ver todos")}${pushPanel()}${personalNotice}${
+  return `<section>${head("Avisos", 4, page ? "" : "Ver todos")}${pushPanel()}${personalNotice}${!state.coach && state.news.length ? "<small>Al abrir un aviso, el entrenador verá que lo viste.</small>" : ""}${
     state.news
       .slice(0, page ? undefined : 2)
       .map(
         (n) =>
-          `<div class="row"><div class="badge">${icon(scheduleNotices.some((k) => n.title.startsWith(k + " · ")) ? "calendar-clock" : "megaphone")}</div><button class="grow notice" data-act="notice:${n.id}"><strong>${esc(n.title)} ${person && !person.read.includes(n.id) ? '<i class="new"></i>' : ""}</strong><small>${esc(n.body)}</small><small>${n.date === date() ? "Hoy" : fmt(n.date)}</small></button>${small("notice:" + n.id, "chevron-right", "Abrir aviso")}</div>`,
+          `<div class="row">${n.hasPhoto ? `<button class="noticeThumb" data-act="notice:${n.id}"><img data-notice="${n.id}" alt="Ver foto"></button>` : `<div class="badge">${icon(scheduleNotices.some((k) => n.title.startsWith(k + " · ")) ? "calendar-clock" : "megaphone")}</div>`}<button class="grow notice" data-act="notice:${n.id}"><strong>${esc(n.title)} ${!state.coach && person && !person.read.includes(n.id) ? '<i class="new"></i>' : ""}</strong><small>${esc(n.body)}</small><small>${noticeDeadline(n)}</small></button>${small("notice:" + n.id, isTrainer() ? "pencil" : "chevron-right", isTrainer() ? "Editar aviso" : "Abrir aviso")}</div>${isTrainer() ? btn("viewers:" + n.id, "Visto por " + viewers(n.id).length, "eye", "link viewerCount") : ""}`,
       )
       .join("") || (personalNotice ? "" : empty("Sin avisos."))
-  }${managing() ? btn("notice", "Publicar aviso", "plus", "soft") : ""}</section>`;
+  }${isTrainer() ? btn("notice", "Publicar aviso", "plus", "soft") : ""}</section>`;
 }
 demo.records ??= metrics.slice(0, 3).flatMap((title, j) =>
   ["Sofía R.", "Franco D.", "Mateo G."].map((athlete, i) => ({
@@ -1976,6 +2140,7 @@ function openFollow(action) {
   if (group === "new") return act("plan");
 }
 function render() {
+  state.news = noticeStore.active(state.news);
   if (!page) reviewDay = fees.today();
   if (page === 6 && !isTrainer()) page = 0;
   const overview = isTrainer() && managing() && page === 0;
@@ -1997,7 +2162,7 @@ function render() {
   const plans = () =>
     `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
-    `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && (feeReminder()?.unread || state.news.some((n) => !person.read.includes(n.id))) ? '<i class="new"></i>' : ""}${btn(
+    `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && (feeReminder()?.unread || (!state.coach && state.news.some((n) => !person.read.includes(n.id)))) ? '<i class="new"></i>' : ""}${btn(
       "account",
       `<b>${esc(
         name
@@ -2010,6 +2175,7 @@ function render() {
 <main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${btn("login", "Acceso con clave de MIT", "key-round", "outline")}</div>` : ""}${switcher || btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
+  syncNotices();
   if (page === 7 && state.coach) filterFees();
   lucide.createIcons();
 }
@@ -3008,15 +3174,27 @@ async function act(action, el) {
       return editRecord();
     case "record":
       return editRecord(id);
+    case "viewers":
+      if (!isTrainer() || !n) return;
+      popup(n.title, `<div class="viewerList" data-open-notice="${esc(n.id)}">${viewerList(id,state.people)}</div>`);
+      return refreshViewers(modal.querySelector(".viewerList"));
     case "notice":
-      if (!managing()) {
-        if (!person.read.includes(id)) await save("read", [...person.read, id]);
-        return popup(
-          n.title,
-          `<small>${fmt(n.date)}</small><p>${esc(n.body)}</p>`,
-        );
+      if (id && (!n || noticeStore.expiry(n) <= Date.now())) return toast("El aviso ya no está disponible.");
+      if (isTrainer()) return noticeForm(n);
+      if (!n) return;
+      popup(n.title, `<small data-open-notice="${esc(n.id)}">${noticeDeadline(n)}</small>
+        ${n.hasPhoto ? '<img class="noticeImage" alt="Foto del aviso">' : ""}
+        <p class="noticeBody">${esc(n.body)}</p>`);
+      if (n.hasPhoto) showPhoto(modal.querySelector(".noticeImage"), n);
+      if (!state.coach && !person.read.includes(id)) {
+        const auth = key, reader = person;
+        if (auth) await request({action:"notice_view", data:[id]},auth);
+        if (key !== auth || reader !== person) return;
+        if (!reader.read.includes(id)) reader.read.push(id);
+        if (!auth) localStorage.demoMIT = JSON.stringify(state);
+        render();
       }
-      return noticeForm(n);
+      return;
     case "classes":
       if (isTrainer() && confirm("¿Eliminar la clase y sus repeticiones?"))
         return save(
@@ -3026,8 +3204,11 @@ async function act(action, el) {
             .map(({ users, roster, ...x }) => x),
         );
       return;
-    case "records":
     case "news":
+      if (isTrainer() && confirm("¿Eliminar este aviso y su foto para todos?"))
+        return save("news", [{op:"remove", id}]);
+      return;
+    case "records":
     case "plans":
       if (confirm("¿Eliminar este elemento?"))
         return save(
@@ -3096,6 +3277,23 @@ async function refresh() {
   syncing = true;
   try {
     if (modal.open) {
+      const list = modal.querySelector(".viewerList");
+      if (list) return await refreshViewers(list);
+      const opened = modal.querySelector("[data-open-notice]");
+      if (opened && modal.querySelector(".noticeBody")) {
+        const next = await request();
+        if (token !== key || !opened.isConnected || !modal.open) return;
+        const id = opened.dataset.openNotice;
+        const current = next.news.find((n) => n.id === id);
+        if (!current || current.stamp !== state.news.find((n) => n.id === id)?.stamp) {
+          modal.close();
+          modal.replaceChildren();
+          state = next;
+          render();
+          toast(current ? "El aviso cambió. Abrilo para ver la actualización." : "El aviso ya no está disponible.");
+        }
+        return;
+      }
       await request({ action: "check_session" });
       return;
     }
@@ -3108,7 +3306,7 @@ async function refresh() {
       isTrainer() &&
       next.rev === state.rev &&
       next.people.some(
-        (p, i) => p.accessStatus !== state.people[i]?.accessStatus,
+        (p, i) => p.accessStatus !== state.people[i]?.accessStatus || JSON.stringify(p.read) !== JSON.stringify(state.people[i]?.read),
       );
     if (
       (state.rev === undefined || next.rev > state.rev || changedAccess || changedAttendance) &&
