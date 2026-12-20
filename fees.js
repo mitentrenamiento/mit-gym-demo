@@ -190,6 +190,211 @@ const fees = (() => {
       };
     fail("Operación de cuota inválida.");
   }
-  return { today, shift, methods, rates, due, report, apply };
+  const offers = [
+    { plan: "mit-2", title: "2 días por semana", cents: 3500000 },
+    { plan: "mit-3", title: "3 días por semana", cents: 4200000 },
+  ];
+  const quota = (plan) => (plan === "mit-2" ? 2 : plan === "mit-3" ? 3 : 0);
+  const plus = (d, n) =>
+    new Date(Date.parse(d + "T12:00Z") + 86400000 * n)
+      .toISOString()
+      .slice(0, 10);
+  const offset = (d) => (new Date(d + "T12:00Z").getUTCDay() + 6) % 7;
+  const monday = (d) => plus(d, -offset(d));
+  const occurs = (c, d) =>
+    c.date === d || (c.weekly && d >= c.date && offset(d) === offset(c.date));
+  const inside = (r, w) => w >= r.from && (!r.to || w < r.to);
+  const roster = (c) =>
+    c.roster ??
+    (c.users || []).map((id) => ({
+      id,
+      from: monday(c.date),
+      to: plus(monday(c.date), 7),
+    }));
+  const attending = (c, d) =>
+    occurs(c, d) ? roster(c).filter((r) => inside(r, monday(d))) : [];
+  const mine = (classes, id, d) =>
+    classes
+      .flatMap((c) => {
+        const date = plus(monday(d), offset(c.date));
+        const seat = attending(c, date).find((r) => r.id === id);
+        return seat ? [{ ...c, date, seat }] : [];
+      })
+      .sort(
+        (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
+      );
+  function capacity(c) {
+    const rows = roster(c);
+    if (
+      rows.some((x) => rows.filter((y) => inside(y, x.from)).length > c.limit)
+    )
+      throw Error("El cupo es menor que las reservas.");
+  }
+  function checkWeek(classes, list, id, from, coach = false) {
+    const weeks = new Set([monday(from)]);
+    for (const c of classes)
+      for (const r of roster(c))
+        if (r.id === id && r.from >= monday(from)) weeks.add(r.from);
+    for (const e of list)
+      if (
+        e.student === id &&
+        e.kind === "assign" &&
+        e.month >= from.slice(0, 7)
+      ) {
+        const w = monday(e.month + "-01");
+        if (w >= monday(from)) weeks.add(w);
+        if (plus(w, 7) >= monday(from)) weeks.add(plus(w, 7));
+      }
+    for (const w of weeks) {
+      const entries = mine(classes, id, w);
+      for (const c of entries) {
+        if (c.date < from) continue;
+        if (entries.some((x) => x.id !== c.id && x.date === c.date))
+          throw Error("Ya tenés un turno ese día.");
+        if (coach) continue;
+        const n = quota(due(list, id, c.date.slice(0, 7)).rate?.plan);
+        if (!n)
+          throw Error("Se necesita una membresía confirmada para esos turnos.");
+        if (entries.length > n)
+          throw Error("Supera el límite semanal de la membresía.");
+      }
+    }
+  }
+  function changeTurn(
+    classes,
+    list,
+    id,
+    [op, target, d, old, when],
+    coach = false,
+  ) {
+    const result = structuredClone(classes);
+    function find(k, date) {
+      const c = result.find((x) => x.id === k);
+      if (
+        !c ||
+        !/^20\d\d-\d\d-\d\d$/.test(date) ||
+        plus(date, 0) !== date ||
+        !occurs(c, date) ||
+        !(Date.parse(date + "T" + c.time + ":00-03:00") > Date.now())
+      )
+        throw Error("Fecha u horario no disponible.");
+      c.roster = roster(c);
+      return c;
+    }
+    const c = find(target, d),
+      w = monday(d),
+      end = plus(w, 7);
+    if (["skip", "leave", "move"].includes(op)) {
+      const src = op === "move" ? find(old, when) : c;
+      if (op === "move" && (monday(when) !== w || old === target))
+        throw Error("Elegí otro turno de la misma semana.");
+      if (!src.roster.some((r) => r.id === id && inside(r, w)))
+        throw Error("No se encontró la reserva.");
+      src.roster = src.roster.flatMap((r) => {
+        if (
+          r.id !== id ||
+          (r.to && r.to <= w) ||
+          (op !== "leave" && r.from >= end)
+        )
+          return [r];
+        return [
+          ...(r.from < w ? [{ ...r, to: w }] : []),
+          ...(op !== "leave" && (!r.to || r.to > end)
+            ? [{ ...r, from: end }]
+            : []),
+        ];
+      });
+    }
+    if (["book", "once", "move"].includes(op)) {
+      if (c.roster.some((r) => r.id === id && inside(r, w)))
+        throw Error("Ya reservaste este turno.");
+      const to = op === "book" && c.weekly ? null : end;
+      if (!to && c.roster.some((r) => r.id === id && r.from > w))
+        throw Error(
+          "Ya tenés reservas futuras en este horario. Elegí solo esta fecha.",
+        );
+      if (attending(c, d).length >= c.limit) throw Error("Clase completa");
+      c.roster.push({ id, from: w, to });
+      capacity(c);
+      checkWeek(result, list, id, d, coach);
+    } else if (!["skip", "leave"].includes(op))
+      throw Error("Operación inválida");
+    for (const x of result) x.users = attending(x, x.date).map((r) => r.id);
+    return result;
+  }
+  function editClasses(existing, items) {
+    if (new Set(items.map((x) => x.id)).size !== items.length)
+      throw Error("Clase duplicada");
+    const result = items.map(
+      ({ id, date, time, limit, title, room, weekly }) => {
+        const old = existing.find((c) => c.id === id);
+        const c = {
+          id,
+          date,
+          time,
+          limit,
+          title,
+          room,
+          weekly: weekly ?? old?.weekly ?? false,
+          roster: old ? roster(old) : [],
+        };
+        if (
+          !room?.trim() ||
+          !title?.trim() ||
+          typeof c.weekly !== "boolean" ||
+          plus(date, 0) !== date ||
+          limit > 999
+        )
+          throw Error("Revisá los datos de la clase.");
+        if (
+          old &&
+          c.roster.length &&
+          (old.time !== time || old.date !== date || !!old.weekly !== c.weekly)
+        )
+          throw Error(
+            "Hay reservas en este horario. Conservá la fecha y la hora.",
+          );
+        capacity(c);
+        return { ...c, users: attending(c, date).map((r) => r.id) };
+      },
+    );
+    for (const c of existing)
+      if (!result.some((x) => x.id === c.id) && roster(c).length)
+        throw Error("Hay reservas en esta clase.");
+    for (const c of result)
+      if (
+        result.some(
+          (x) =>
+            c.id !== x.id &&
+            x.time === c.time &&
+            x.room.trim().toLowerCase() === c.room.trim().toLowerCase() &&
+            (occurs(x, c.date) || occurs(c, x.date)),
+        )
+      )
+        throw Error("Ya hay una clase en esa sala y horario.");
+    return result;
+  }
+  return {
+    editClasses,
+    offers,
+    quota,
+    plus,
+    offset,
+    monday,
+    occurs,
+    roster,
+    attending,
+    mine,
+    capacity,
+    checkWeek,
+    changeTurn,
+    today,
+    shift,
+    methods,
+    rates,
+    due,
+    report,
+    apply,
+  };
 })();
 if (typeof module !== "undefined") module.exports = fees;

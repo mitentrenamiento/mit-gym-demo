@@ -2170,3 +2170,97 @@ html[data-demo] footer {
     padding-bottom: calc(86px + env(safe-area-inset-bottom));
   }
 }
+.turns .head label {
+  font-size: 12px;
+  display: grid;
+  gap: 4px;
+  color: #456479;
+}
+.turns input[type="time"] {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 7px;
+  font-size: 16px;
+}
+.turns .row {
+  gap: 9px;
+}
+.turns .row button {
+  padding: 10px;
+  font-size: 13px;
+}
+.turns .row strong {
+  overflow-wrap: anywhere;
+}
+.turns progress {
+  width: 100%;
+  height: 6px;
+  display: block;
+  margin-top: 6px;
+  accent-color: #0d827c;
+}
+.week .withTurn {
+  box-shadow: inset 0 -4px #1fada1;
+}
+.myWeek,
+.subscriptions {
+  padding: 14px;
+  background: #eff5f8;
+  border-radius: 14px;
+  margin: 14px 0;
+}
+.myWeek > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 9px;
+  border-top: 1px solid #d8e4eb;
+  padding-top: 8px;
+}
+.myWeek .link {
+  padding: 9px 0;
+}
+.subscriptions h3 {
+  margin: 0 0 9px;
+  font-size: 16px;
+}
+.subscriptions > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.subscriptions > div button {
+  padding: 10px 6px;
+  display: block;
+  background: white;
+  border: 1px solid #c5dae4;
+  border-radius: 12px;
+  color: var(--brand);
+  font-size: 12px;
+}
+.subscriptions > div button:disabled {
+  opacity: 1;
+  border-color: var(--brand);
+}
+.subscriptions strong {
+  display: block;
+  font-size: 19px;
+  margin-top: 4px;
+}
+.subscriptions > div small {
+  color: #086e71;
+}
+.subscriptions > small {
+  margin-top: 9px;
+}
+.turns .week button {
+  min-width: 0;
+}
+.turns .week span {
+  font-size: 11px;
+}
+.turns .head {
+  flex-wrap: wrap;
+}

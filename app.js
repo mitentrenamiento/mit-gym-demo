@@ -137,11 +137,12 @@ function example() {
         })),
       ),
     })),
-    classes: Array.from({ length: 14 }, (_, i) =>
+    classes: Array.from({ length: 7 }, (_, i) =>
       ["Funcional", "Musculación", "Spinning"].map((title, j) => ({
         title,
         id: uid(),
         date: date(i),
+        weekly: true,
         time: ["08:00", "17:30", "20:00"][j],
         room: `Sala ${j + 1}`,
         limit: 12,
@@ -208,7 +209,7 @@ let key = publicDemo ? "" : localStorage.getItem(sessionKey) || "",
   person,
   selected,
   page = key && location.hash === "#avisos" ? 4 : 0,
-  day = date(),
+  day = fees.today(),
   metric = metrics[0],
   planIndex = 0;
 demo.hours ??= [
@@ -644,12 +645,6 @@ function initialLogs(p, logs = []) {
     ),
   ];
 }
-function reserve(c) {
-  if (c.users.includes(person.id))
-    c.users = c.users.filter((x) => x !== person.id);
-  else if (c.users.length < c.limit) c.users.push(person.id);
-  else throw Error("Clase completa");
-}
 async function save(action, data) {
   if (key)
     state = await request({ action, data, id: person?.id, rev: state.rev });
@@ -664,7 +659,31 @@ async function save(action, data) {
         person.workouts[token] = { title, items, rows };
         person.done.push(token);
       } else delete person.workouts[token];
-    } else if (action === "billing") state.billing.push(data[0]);
+    } else if (action === "billing") {
+      const x = data[0];
+      if (x.kind === "assign") {
+        fees.checkWeek(
+          state.classes,
+          [...state.billing, x],
+          x.student,
+          fees.today(),
+        );
+        if (state.requests) delete state.requests[x.student];
+      }
+      state.billing.push(x);
+    } else if (action === "membership") {
+      state.requests ??= {};
+      state.requests[data[1] || person.id] = data[0];
+    } else if (action === "turn")
+      state.classes = fees.changeTurn(
+        state.classes,
+        finance(),
+        person.id,
+        data,
+        state.coach,
+      );
+    else if (action === "classes")
+      state.classes = fees.editClasses(state.classes, data);
     else if (action === "add")
       state.people.push({
         id: uid(),
@@ -674,9 +693,7 @@ async function save(action, data) {
         read: [],
         logs: [],
       });
-    else if (action === "reserve")
-      reserve(state.classes.find((c) => c.id === data));
-    else if (["equipment", "hours", "classes", "news"].includes(action))
+    else if (["equipment", "hours", "news"].includes(action))
       state[action] = data;
     else if (action === "profile") {
       person.profile = data;
@@ -957,8 +974,8 @@ function openingTimes() {
 }
 function schedule() {
   return (
-    `<section>${head("Apertura del gimnasio", 3, page ? "" : "Ver más")}<div id="opening">${openingTimes()}</div>${isTrainer() ? btn("hours", state.hours ? "Editar horarios" : "Cargar horarios", "pencil", "soft") : ""}</section>` +
-    (page === 3 ? classesSchedule() : "")
+    (page === 3 ? classesSchedule() : "") +
+    `<section>${head("Apertura del gimnasio", 3, page ? "" : "Ver más")}<div id="opening">${openingTimes()}</div>${isTrainer() ? btn("hours", state.hours ? "Editar horarios" : "Cargar horarios", "pencil", "soft") : ""}</section>`
   );
 }
 setInterval(() => {
@@ -1012,32 +1029,181 @@ function copyHours() {
   }
   toast("Horario copiado de martes a viernes");
 }
+let nearTime = "18:00";
+const weeklyRates = () =>
+  fees
+    .rates(finance(), fees.today().slice(0, 7))
+    .filter((r) => fees.quota(r.plan))
+    .sort((a, b) => fees.quota(a.plan) - fees.quota(b.plan));
+function subscriptions() {
+  if (state.coach) return "";
+  const current = fees.due(finance(), person.id, fees.today().slice(0, 7)).rate
+    ?.plan;
+  const nextMonth = fees.shift(fees.today().slice(0, 7), 1),
+    next = fees.due(finance(), person.id, nextMonth).rate?.plan;
+  const asked = state.requests?.[person.id],
+    rates = weeklyRates();
+  if (!rates.length) return "";
+  return `<div class="subscriptions"><h3>Membresía mensual</h3><div>${rates.map((r) => `<button data-act="askPlan:${r.plan}" ${asked === r.plan || current === r.plan || next === r.plan ? "disabled" : ""}><span>${fees.quota(r.plan)} días por semana</span><strong>${money(r.cents)}</strong><small>${asked === r.plan ? "Pendiente de aprobación" : current === r.plan ? "✓ Confirmada" : next === r.plan ? "Desde " + monthLabel(nextMonth) : "Solicitar"}</small></button>`).join("")}</div>
+ ${asked ? btn("askPlan:", "Retirar solicitud", "x", "link") : ""}${(!fees.quota(current) && !fees.quota(next)) || asked ? "<small>El entrenador o el administrador confirma tu elección antes de habilitar los turnos.</small>" : ""}</div>`;
+}
+function requestsPanel() {
+  const rows = state.people.filter((p) => state.requests?.[p.id]);
+  if (!rows.length) return "";
+  return `<section class="accounts"><h2>Solicitudes de membresía · ${rows.length}</h2>${rows.map((p) => `<button class="feeRow" data-act="approvePlan:${p.id}"><span class="grow"><strong>${esc(p.name)}</strong><small>${fees.quota(state.requests[p.id])} días por semana</small></span>Revisar ${icon("chevron-right")}</button>`).join("")}</section>`;
+}
+const minutes = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+const onDate = (c, d) => ({
+  ...c,
+  date: d,
+  users: fees.attending(c, d).map((r) => r.id),
+});
 function classesSchedule() {
-  let start = date(
-    -((new Date(day + "T12:00").getDay() + 6) % 7),
-    day + "T12:00",
+  const m = fees.monday(day),
+    today = fees.today(),
+    staff = managing(),
+    id = person?.id;
+  const booked = staff ? [] : fees.mine(state.classes, id, day);
+  const rate = !state.coach && fees.due(finance(), id, day.slice(0, 7)).rate;
+  const n = fees.quota(rate?.plan);
+  const rows = state.classes
+    .filter((c) => fees.occurs(c, day))
+    .map((c) => onDate(c, day))
+    .sort((a, b) => a.time.localeCompare(b.time));
+  const choices = rows.filter(
+    (c) => !started(c) && c.users.length < c.limit && !c.users.includes(id),
   );
-  return `<section>${head("Clases y reservas", 3)}<div class="head month">${small("week:-7", "chevron-left", "Semana anterior")}<strong>${fmt(day, { month: "long", year: "numeric" })}</strong>${small("week:7", "chevron-right", "Semana siguiente")}</div><div class="week">${Array.from(
-    { length: 7 },
-    (_, i) => {
-      let d = date(i, start + "T12:00");
-      return btn(
-        "day:" + d,
-        `<span>${fmt(d, { weekday: "short" })}</span>${+d.slice(-2)}`,
-        "",
-        d === day ? "active" : d === date() ? "today" : "",
-      );
-    },
-  ).join("")}</div>${
-    state.classes
-      .filter((c) => c.date === day)
-      .sort((a, b) => a.time.localeCompare(b.time))
-      .map(
-        (c) =>
-          `<div class="row"><strong>${c.time}</strong><div class="grow line"><strong>${esc(c.title)}</strong><small>${esc(c.room)} · ${c.limit - c.users.length} lugares</small></div>${managing() ? small("class:" + c.id, "pencil", "Editar clase") : started(c) ? "<small>Iniciada</small>" : btn("reserve:" + c.id, c.users.includes(person.id) ? "Reservado" : c.users.length >= c.limit ? "Completo" : "Reservar", "", c.users.includes(person.id) ? "soft" : "outline")}</div>`,
-      )
-      .join("") || empty("Sin clases para este día.")
-  }${managing() ? btn("class", "Agregar clase", "plus", "soft") : ""}</section>`;
+  const best = choices.sort(
+    (a, b) =>
+      Math.abs(minutes(a.time) - minutes(nearTime)) -
+        Math.abs(minutes(b.time) - minutes(nearTime)) ||
+      a.users.length / a.limit - b.users.length / b.limit,
+  )[0];
+  const blocked = !state.coach && (!n || booked.length >= n);
+  const same = booked.find((x) => x.date === day);
+  const nextOpen = choices.length
+    ? null
+    : state.classes
+        .map((c) => {
+          const start = [day, today, c.date].sort().at(-1);
+          let d = fees.plus(
+            start,
+            (fees.offset(c.date) - fees.offset(start) + 7) % 7,
+          );
+          if (d === day || started({ ...c, date: d })) d = fees.plus(d, 7);
+          for (
+            let i = 0;
+            i < 5 && fees.occurs(c, d);
+            i++, d = fees.plus(d, 7)
+          ) {
+            if (fees.attending(c, d).length < c.limit) return d;
+          }
+          return null;
+        })
+        .filter(Boolean)
+        .sort()[0];
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = fees.plus(m, i);
+    return btn(
+      "day:" + d,
+      `<span>${weekdays[i].slice(0, 3)}</span>${+d.slice(-2)}`,
+      "",
+      (d === day ? "active" : d === today ? "today" : "") +
+        (booked.some((x) => x.date === d) ? " withTurn" : ""),
+    );
+  }).join("");
+  return `<section class="turns">${head(staff ? "Turnos y cupos" : "Mis turnos", 3)}
+ ${!staff && !n ? subscriptions() : ""}
+ <div class="head month">${small("week:-7", "chevron-left", "Semana anterior")}<strong>${fmt(day, { month: "long", year: "numeric" })}</strong>${small("week:7", "chevron-right", "Semana siguiente")}</div>
+ <div class="week">${week}</div>
+ ${
+   staff
+     ? ""
+     : `<div class="myWeek"><b>${n ? booked.length + " de " + n + " días reservados" : state.coach ? "Tu semana" : "Sin membresía habilitada"}</b>
+ ${booked.map((x) => `<div><span>${weekdays[fees.offset(x.date)]} · ${x.time}<small>${esc(x.title)}</small></span>${started(x) ? "<small>Iniciada</small>" : btn("myTurn:" + x.id, "Gestionar", "chevron-right", "link")}</div>`).join("")}
+ ${blocked && n ? "<small>Para cambiar de día, tocá Gestionar.</small>" : ""}</div>`
+ }
+ <div class="head"><strong>${weekdays[fees.offset(day)]} ${+day.slice(-2)}</strong>${staff ? (isTrainer() ? btn("class", "Agregar clase", "plus", "soft") : "") : `<label>Hora aproximada<input type="time" id="nearTime" value="${nearTime}"></label>`}</div>
+ ${
+   rows
+     .map((c) => {
+       const free = c.limit - c.users.length,
+         own = c.users.includes(id),
+         past = started(c);
+       const action = staff
+         ? isTrainer()
+           ? small("class:" + c.id, "pencil", "Editar clase")
+           : ""
+         : past
+           ? "<small>Iniciada</small>"
+           : own
+             ? btn("myTurn:" + c.id, "Mi turno", "", "soft")
+             : !free
+               ? "<small>Completo</small>"
+               : same || blocked
+                 ? ""
+                 : btn(
+                     "book:" + c.id,
+                     "Reservar",
+                     "",
+                     c === best ? "primary" : "outline",
+                   );
+       return `<div class="row"><strong>${c.time}</strong><div class="grow line"><strong>${esc(c.title)}</strong><small>${esc(c.room)} · ${c.weekly ? "Semanal" : "Única"}</small>
+  <small>${staff ? c.users.length + " de " + c.limit + " inscriptos" : free + " lugares de " + c.limit}${!staff && c === best && !blocked && !same ? " · Más cercano" : ""}</small><progress max="${c.limit}" value="${c.users.length}" aria-label="Ocupación"></progress></div>${action}</div>`;
+     })
+     .join("") || empty("Sin clases para este día.")
+ }
+ ${!staff && nextOpen ? btn("day:" + nextOpen, "Ver lugares del " + when(nextOpen), "arrow-right", "soft") : ""}
+ ${!staff && same && !started(same) ? "<small>Para cambiar de horario, gestioná tu turno de este día.</small>" : ""}
+ ${n ? btn("fees", "Ver membresía y cuota", "wallet", "link") : ""}</section>`;
+}
+function booking(c) {
+  const fixed = c.weekly;
+  return popup(
+    "Confirmar turno",
+    `<p>${esc(c.title)} · ${esc(c.room)}</p><b>${weekdays[fees.offset(day)]} · ${c.time}</b>
+ <p>${fixed ? "Se repite todas las semanas desde el " + when(day) + ". Podés cambiar una fecha sin perder tu horario habitual." : "Solo el " + when(day) + "."}</p>` +
+      (fixed ? btn("once:" + c.id, "Solo esta fecha", "", "outline") : ""),
+    () => save("turn", ["book", c.id, day]),
+    fixed ? "Reservar cada semana" : "Reservar",
+  );
+}
+function manageTurn(id) {
+  const entries = fees.mine(state.classes, person.id, day),
+    x = entries.find((t) => t.id === id);
+  if (!x || started(x)) return toast("Turno no disponible");
+  const options = state.classes
+    .map((c) => onDate(c, fees.plus(fees.monday(day), fees.offset(c.date))))
+    .filter(
+      (c) =>
+        c.id !== id &&
+        fees.occurs(
+          state.classes.find((y) => y.id === c.id),
+          c.date,
+        ) &&
+        !started(c) &&
+        c.users.length < c.limit &&
+        !entries.some((y) => y.id !== id && y.date === c.date),
+    )
+    .sort(
+      (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
+    );
+  return popup(
+    "Gestionar turno",
+    `<strong>${esc(x.title)} · ${when(x.date)} · ${x.time}</strong><p>El cambio afecta solo esta semana. Conservás tu lugar hasta que se confirme el nuevo.</p>
+ ${options.length ? `<label>Otra clase con lugar<select name="swap" required><option value="">Elegí día y hora</option>${options.map((c) => `<option value="${c.id}">${weekdays[fees.offset(c.date)]} ${c.time} · ${esc(c.title)} · ${esc(c.room)}</option>`).join("")}</select></label>` : "<small>Sin alternativas disponibles esta semana.</small>"}
+ ${btn("skip:" + id, "Cancelar esta fecha", "x", "outline")}
+ ${x.weekly && (!x.seat.to || x.seat.to > fees.plus(fees.monday(x.date), 7)) ? btn("leave:" + id, "Dejar este horario desde esta fecha", "", "danger") : ""}`,
+    options.length
+      ? async (d) => {
+          const t = options.find((c) => c.id === d.swap);
+          await save("turn", ["move", t.id, t.date, id, x.date]);
+          day = t.date;
+          render();
+        }
+      : null,
+    "Confirmar cambio",
+  );
 }
 function feeReminder() {
   if (!person || state.coach) return null;
@@ -1318,18 +1484,14 @@ const monthLabel = (m) => fmt(m + "-01", { month: "long", year: "numeric" });
 const finance = () => state.billing || [];
 function exampleFees() {
   const month = fees.today().slice(0, 7);
-  const rates = ["2 veces por semana", "3 veces por semana", "Pase libre"].map(
-    (title, i) => ({
-      kind: "rate",
-      month: fees.shift(month, -5),
-      title,
-      plan: "demo-" + i,
-      cents: [2500000, 3000000, 3500000][i],
-    }),
-  );
+  const rates = fees.offers.map((r) => ({
+    ...r,
+    kind: "rate",
+    month: fees.shift(month, -5),
+  }));
   const ledger = [...rates];
   demo.people.slice(0, 2).forEach((p, i) => {
-    const plan = rates[2 - i];
+    const plan = rates[1 - i];
     const start = i === 0 ? -5 : -2;
     ledger.push({
       kind: "assign",
@@ -1353,6 +1515,13 @@ function exampleFees() {
   return ledger;
 }
 demo.billing ??= exampleFees();
+for (const rate of fees.offers)
+  if (!demo.billing.some((x) => x.plan === rate.plan))
+    demo.billing.push({
+      ...rate,
+      month: fees.today().slice(0, 7),
+      kind: "rate",
+    });
 function monthBar() {
   const m = fees.today().slice(0, 7);
   const earliest = finance().reduce((v, x) => (x.month < v ? x.month : v), m);
@@ -1381,7 +1550,7 @@ function studentFee() {
   return `<section class="accounts">${monthBar()}<div class="feeCard">${feeStatus(status)}<h2>${plan ? esc(plan.title) : "Consultá al entrenador"}</h2>
  ${plan ? `<strong>${money(cents)}</strong><small>${paid ? esc(paid.method) + " · " + fmt(paid.day) : "Vence el 10 de " + monthLabel(billMonth)}</small>` : ""}</div>
  ${!paid && rate ? "<p>Pagá al entrenador en efectivo o por transferencia. Cuando confirme el pago, lo vas a ver en tu historial. Si ya pagaste, consultale antes de volver a pagar.</p>" : ""}
- </section>${whatsappOptions()}<section><h2>Historial de pagos</h2>${history.map(paymentLine).join("") || empty("No hay pagos registrados.")}</section>`;
+ </section>${subscriptions()}${whatsappOptions()}<section><h2>Historial de pagos</h2>${history.map(paymentLine).join("") || empty("No hay pagos registrados.")}</section>`;
 }
 function paymentLine(x) {
   return `<div class="row"><div class="grow"><strong>${monthLabel(x.month)}</strong><small>${fmt(x.day)} · ${x.kind === "void" ? "Registro anulado" : esc(x.method)}${state.coach ? " · " + (x.by === "admin" ? "Admin" : "Entrenador") : ""}</small></div>${x.kind === "pay" ? money(x.cents) : ""}</div>`;
@@ -1460,7 +1629,9 @@ function billingPage() {
           ["late", "Cuotas vencidas"],
         ]),
   ];
-  return `<section class="accounts overview">${monthBar()}
+  return (
+    requestsPanel() +
+    `<section class="accounts overview">${monthBar()}
  ${future ? "" : incomePanel(r)}
  <div class="totals">${future ? "" : `<div>Cuotas pagadas<b>${money(r.paid)}</b></div>`}<div>${future ? "Previsto" : "Por cobrar"}<b>${money(r.pending)}</b></div></div>
  <small>Cuotas de ${monthLabel(billMonth)} · Pagadas (${rows.filter((x) => x.paid).length}) · Vencidas (${rows.filter((x) => x.status === "Vencida").length}) · ${rows.filter((x) => !x.member).length} sin membresía</small>
@@ -1469,7 +1640,8 @@ function billingPage() {
  ${rates.map((r) => `<div class="row"><div class="grow"><strong>${esc(r.title)}</strong><small>${money(r.cents)} por mes</small></div>${billMonth >= m ? small("feeRate:" + r.plan, "pencil", "Editar membresía") : ""}</div>`).join("") || empty("Todavía no hay membresías para este mes.")}
  <small>Registrá cada pago en la ficha de la cuota después de recibir el efectivo o verificar la transferencia.</small></section><section class="accounts" id="studentFees"><h2>Cuotas de alumnos</h2>
  ${rows.length ? `<div class="feeTools"><input id="feeSearch" type="search" placeholder="Buscar alumno" aria-label="Buscar alumno" value="${esc(feeQuery)}"><select id="feeFilter" aria-label="Filtrar alumnos">${filters.map(([id, label]) => `<option value="${id}" ${feeFilter === id ? "selected" : ""}>${label}</option>`).join("")}</select></div><p id="noFees" hidden>Sin coincidencias.</p>` : ""}
- ${rows.map(({ p, rate, paid, status, cents, member, active }) => `<button class="feeRow" data-filters="${member ? (active ? "active" : "inactive") : "none"} ${paid ? "paid" : rate ? "pending" : ""} ${status === "Vencida" ? "late" : ""}" data-act="feePerson:${esc(p.id)}"><span class="grow"><strong>${esc(p.name)}</strong><small>${cents ? esc((paid || rate).title) + " · " + money(cents) : "Sin asignar"}</small>${member && !future ? `<small>${active ? "Con actividad" : "Sin actividad"} este mes</small>` : ""}</span>${feeStatus(status)}${icon("chevron-right")}</button>`).join("") || empty("Agregá alumnos para asignarles una membresía.")}</section>`;
+ ${rows.map(({ p, rate, paid, status, cents, member, active }) => `<button class="feeRow" data-filters="${member ? (active ? "active" : "inactive") : "none"} ${paid ? "paid" : rate ? "pending" : ""} ${status === "Vencida" ? "late" : ""}" data-act="feePerson:${esc(p.id)}"><span class="grow"><strong>${esc(p.name)}</strong><small>${cents ? esc((paid || rate).title) + " · " + money(cents) : "Sin asignar"}</small>${member && !future ? `<small>${active ? "Con actividad" : "Sin actividad"} este mes</small>` : ""}</span>${feeStatus(status)}${icon("chevron-right")}</button>`).join("") || empty("Agregá alumnos para asignarles una membresía.")}</section>`
+  );
 }
 function postFee(event) {
   const data = { month: billMonth, ...event };
@@ -1679,7 +1851,9 @@ function dashboard() {
     Object.keys(groups).find((k) => groups[k].rows.length) ||
     "new";
   const group = groups[active];
-  return `<section class="follow"><div class="head"><h2>Seguimiento</h2><small>${state.people.length} alumno${state.people.length === 1 ? "" : "s"}</small></div>
+  return (
+    requestsPanel() +
+    `<section class="follow"><div class="head"><h2>Seguimiento</h2><small>${state.people.length} alumno${state.people.length === 1 ? "" : "s"}</small></div>
  <div class="counters">${Object.entries(groups)
    .map(
      ([k, g]) =>
@@ -1687,7 +1861,8 @@ function dashboard() {
    )
    .join("")}</div>
  <small>${group.hint}</small>
- <div class="followList">${group.rows.map(({ p, detail, extra }) => `<button data-act="follow:${active}:${esc(p.id)}:${esc(extra)}"><span class="grow"><strong>${esc(p.name)}</strong><small>${esc(detail)}</small></span>${icon("chevron-right")}</button>`).join("") || empty("Nada pendiente en esta categoría.")}</div></section>`;
+ <div class="followList">${group.rows.map(({ p, detail, extra }) => `<button data-act="follow:${active}:${esc(p.id)}:${esc(extra)}"><span class="grow"><strong>${esc(p.name)}</strong><small>${esc(detail)}</small></span>${icon("chevron-right")}</button>`).join("") || empty("Nada pendiente en esta categoría.")}</div></section>`
+  );
 }
 function openFollow(action) {
   if (!isTrainer()) return;
@@ -2477,11 +2652,61 @@ async function act(action, el) {
     case "day":
       day = id;
       break;
-    case "reserve":
-      if (started(c)) return toast("Esta clase ya comenzó");
-      if (c.users.includes(person.id) && !confirm("¿Cancelar tu reserva?"))
-        return;
-      return save("reserve", id);
+    case "askPlan": {
+      const r = weeklyRates().find((x) => x.plan === id);
+      return popup(
+        r ? "Solicitar membresía" : "Retirar solicitud",
+        r
+          ? `<p>${fees.quota(id)} días por semana · ${money(r.cents)} por mes.</p><small>El gimnasio debe confirmar la solicitud. No se realiza ningún cobro.</small>`
+          : "<p>Tu membresía actual se mantiene.</p>",
+        () => save("membership", [id]),
+        r ? "Enviar solicitud" : "Retirar",
+      );
+    }
+    case "approvePlan": {
+      if (!state.coach) return;
+      const plan = state.requests?.[id],
+        p = state.people.find((x) => x.id === id);
+      const m = fees.today().slice(0, 7),
+        period = fees.due(finance(), id, m).paid ? fees.shift(m, 1) : m;
+      const r = fees.rates(finance(), period).find((x) => x.plan === plan);
+      if (!r || !p) return toast("Solicitud no disponible");
+      return popup(
+        "Confirmar membresía",
+        `<b>${esc(p.name)}</b><p>${fees.quota(plan)} días por semana · ${money(r.cents)} por mes. Vigente desde ${monthLabel(period)}.</p><small>El pago se registra por separado en Cuotas.</small>` +
+          btn("declinePlan:" + id, "Rechazar solicitud", "", "outline"),
+        () => postFee({ kind: "assign", plan, student: id, month: period }),
+        "Confirmar membresía",
+      );
+    }
+    case "declinePlan":
+      if (state.coach && confirm("¿Rechazar esta solicitud?"))
+        return save("membership", ["", id]);
+      return;
+    case "book":
+      return booking(c);
+    case "once":
+      return save("turn", ["once", id, day]);
+    case "myTurn":
+      return manageTurn(id);
+    case "skip":
+    case "leave": {
+      const old = fees
+        .mine(state.classes, person.id, day)
+        .find((x) => x.id === id);
+      if (
+        old &&
+        confirm(
+          a === "skip"
+            ? "¿Liberar el lugar solo el " + when(old.date) + "?"
+            : "¿Dejar este horario desde el " +
+                when(old.date) +
+                " en adelante?",
+        )
+      )
+        return save("turn", [a, id, old.date]);
+      return;
+    }
     case "add":
       if (key && isTrainer()) return enroll();
       return popup(
@@ -2574,27 +2799,77 @@ async function act(action, el) {
           person.logs.filter((l) => l.date !== id || l.metric !== metric),
         );
       return;
-    case "class":
+    case "class": {
+      if (!isTrainer() || !managing()) return;
+      const current = c ? onDate(c, day) : null;
+      const locked = c && fees.roster(c).length;
       return popup(
-        "Clase",
-        field("Actividad", "title", c?.title) +
-          field("Sala", "room", c?.room) +
-          field("Fecha", "date", c?.date || day, "date") +
-          field("Hora", "time", c?.time, "time") +
-          number("Cupos", "limit", c?.limit || 12, c?.users.length || 1) +
-          (c
-            ? `<p>Reservas · ${c.users.map((x) => esc(state.people.find((u) => u.id === x)?.name || "Entrenador")).join(", ") || "Sin reservas"}</p>`
+        c ? "Editar clase" : "Agregar clase",
+        field("Actividad", "title", c?.title || "Musculación") +
+          field("Sala", "room", c?.room || "Sala principal") +
+          field(
+            "Fecha de inicio",
+            "date",
+            c?.date || day,
+            "date",
+            locked ? "readonly" : "",
+          ) +
+          field(
+            "Hora",
+            "time",
+            c?.time || nearTime,
+            "time",
+            locked ? "readonly" : "",
+          ) +
+          number(
+            "Cupo por clase",
+            "limit",
+            c?.limit || 10,
+            current?.users.length || 1,
+          ) +
+          `<label class="verifyOwner"><input type="checkbox" name="weekly" ${c && !c.weekly ? "" : "checked"} ${locked ? "disabled" : ""}>Repetir todas las semanas</label>` +
+          (!c
+            ? `<fieldset class="planDays"><legend>Agregar otros días a la misma hora</legend><div>${weekdays.map((name, i) => `<label><input type="checkbox" name="extraDays" value="${i}" aria-label="${name}"><span>${name.slice(0, 2)}</span></label>`).join("")}</div><small>Opcional. Se crean clases independientes desde la fecha elegida.</small></fieldset>`
             : "") +
-          remove("classes", id),
-        (d) => {
-          day = d.date;
-          return update(
+          (locked
+            ? "<small>Hay reservas. Se pueden modificar el nombre, la sala y el cupo.</small>"
+            : "") +
+          (current
+            ? `<p>${when(day)} · ${current.users.map((x) => esc(state.people.find((p) => p.id === x)?.name || "Entrenador")).join(", ") || "Sin reservas"}</p>`
+            : "") +
+          (locked ? "" : remove("classes", id)),
+        async (d, form) => {
+          const extra = new FormData(form).getAll("extraDays");
+          delete d.extraDays;
+          const item = {
+            ...d,
+            id: id || uid(),
+            weekly: locked ? !!c.weekly : !!d.weekly,
+            limit: +d.limit,
+            users: [],
+          };
+          const items = c
+            ? state.classes.map((x) => (x === c ? item : x))
+            : [item, ...state.classes];
+          for (const i of extra) {
+            const delta = (+i - fees.offset(d.date) + 7) % 7;
+            if (delta)
+              items.push({
+                ...item,
+                id: uid(),
+                date: fees.plus(d.date, delta),
+              });
+          }
+          fees.editClasses(state.classes, items);
+          await save(
             "classes",
-            { ...d, id: id || uid(), limit: +d.limit, users: c?.users || [] },
-            id,
+            items.map(({ roster, users, ...x }) => x),
           );
+          if (!c || c.date !== item.date) day = d.date;
+          render();
         },
       );
+    }
     case "event":
       const title = recordExerciseNames()[+id];
       category = title === category ? "" : title;
@@ -2623,6 +2898,14 @@ async function act(action, el) {
         "Publicar",
       );
     case "classes":
+      if (isTrainer() && confirm("¿Eliminar la clase y sus repeticiones?"))
+        return save(
+          "classes",
+          state.classes
+            .filter((x) => x.id !== id)
+            .map(({ users, roster, ...x }) => x),
+        );
+      return;
     case "records":
     case "news":
     case "plans":
@@ -2646,6 +2929,10 @@ document.oninput = (e) => {
   }
 };
 document.onchange = (e) => {
+  if (e.target.id === "nearTime") {
+    nearTime = e.target.value || "18:00";
+    return render();
+  }
   if (e.target.id === "feeFilter") {
     feeFilter = e.target.value;
     filterFees();
