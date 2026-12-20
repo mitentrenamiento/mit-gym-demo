@@ -1058,6 +1058,26 @@ const onDate = (c, d) => ({
   date: d,
   users: fees.attending(c, d).map((r) => r.id),
 });
+function rollCall(c, rows) {
+  if (day > fees.today()) return "";
+  const list = state.people.filter((p) => {
+    const mark = p.attendance?.[day];
+    if (c) return c.users.includes(p.id) || mark?.slot === c.id;
+    return mark && !rows.some((r) => r.id === mark.slot);
+  });
+  if (!list.length) return "";
+  const marked = (p) => {
+    const mark = p.attendance?.[day];
+    return (!c || mark?.slot === c.id) && mark;
+  };
+  const count = list.filter(marked).length;
+  return `<details class="rollCall" data-slot="${esc(c?.id || "none")}"><summary>${c ? "Asistencia · " + count + " de " + list.length : "Sin turno · " + count}</summary>
+    ${list.map((p) => {
+      const mark = marked(p);
+      return `<div><span>${esc(p.name)}</span>${mark ? `<b>Presente · ${esc(mark.time)}</b>` : "<small>Sin registro</small>"}</div>`;
+    }).join("")}
+    <small>Se registra al empezar la primera rutina del día.</small></details>`;
+}
 function classesSchedule() {
   const m = fees.monday(day),
     today = fees.today(),
@@ -1149,10 +1169,11 @@ function classesSchedule() {
                      c === best ? "primary" : "outline",
                    );
        return `<div class="row"><strong>${c.time}</strong><div class="grow line"><strong>${esc(c.title)}</strong><small>${esc(c.room)} · ${c.weekly ? "Semanal" : "Única"}</small>
-  <small>${staff ? c.users.length + " de " + c.limit + " inscriptos" : free + " lugares de " + c.limit}${!staff && c === best && !blocked && !same ? " · Más cercano" : ""}</small><progress max="${c.limit}" value="${c.users.length}" aria-label="Ocupación"></progress></div>${action}</div>`;
+  <small>${staff ? c.users.length + " de " + c.limit + " inscriptos" : free + " lugares de " + c.limit}${!staff && c === best && !blocked && !same ? " · Más cercano" : ""}</small><progress max="${c.limit}" value="${c.users.length}" aria-label="Ocupación"></progress></div>${action}</div>${staff ? rollCall(c, rows) : ""}`;
      })
      .join("") || empty("Sin clases para este día.")
  }
+ ${staff ? rollCall(null, rows) : ""}
  ${!staff && nextOpen ? btn("day:" + nextOpen, "Ver lugares del " + when(nextOpen), "arrow-right", "soft") : ""}
  ${!staff && same && !started(same) ? "<small>Para cambiar de horario, gestioná tu turno de este día.</small>" : ""}
  ${n ? btn("fees", "Ver membresía y cuota", "wallet", "link") : ""}</section>`;
@@ -2302,6 +2323,28 @@ function clearWorkoutDrafts() {
       localStorage.removeItem(name);
   }
 }
+async function registerStart(plan, day, student, status) {
+  const auth = key;
+  status.textContent = "Registrando asistencia…";
+  try {
+    const mark = student.attendance?.[day] || (auth
+      ? await request({ action: "start_plan", id: student.id, data: [plan.id, day] }, auth)
+      : fees.presence(state.classes, student.id, day));
+    if (auth !== key || !mark?.time) throw Error();
+    student.attendance ??= {};
+    student.attendance[day] = mark;
+    if (!auth) localStorage.demoMIT = JSON.stringify(state);
+    status.textContent = "Presente · " + mark.time + (mark.slot ? "" : " · Sin turno");
+  } catch {
+    status.textContent = "No se pudo confirmar la asistencia. ";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "link";
+    retry.textContent = "Reintentar";
+    retry.onclick = () => registerStart(plan, day, student, status);
+    status.append(retry);
+  }
+}
 function openWorkout(plan) {
   const day = fees.today(),
     token = plan.id + day;
@@ -2323,7 +2366,7 @@ function openWorkout(plan) {
     });
   popup(
     plan.title,
-    (editable ? hydration + restBar : "") +
+    (editable ? hydration + (state.coach ? "" : '<small class="presence" role="status"></small>') + restBar : "") +
       items.map((m, i) => workoutItem(m, i, done, editable)).join("") +
       (done && saved ? sessionDetail(token) : "") +
       (state.coach
@@ -2360,6 +2403,7 @@ function openWorkout(plan) {
   if (!key) localStorage.demoMIT = JSON.stringify(state);
   const form = modal.querySelector("form"),
     inputs = Array.from(form.querySelectorAll(".workItem input"));
+  if (!state.coach) registerStart(plan, day, person, form.querySelector(".presence"));
   const bar = form.querySelector(".restBar"),
     select = bar.querySelector("select"),
     toggle = bar.querySelector(".restToggle"),
@@ -2981,6 +3025,9 @@ async function refresh() {
     }
     let next = await request();
     if (token !== key) return;
+    const changedAttendance = next.rev === state.rev && next.people.some(
+      (p, i) => JSON.stringify(p.attendance) !== JSON.stringify(state.people[i]?.attendance),
+    );
     const changedAccess =
       isTrainer() &&
       next.rev === state.rev &&
@@ -2988,13 +3035,16 @@ async function refresh() {
         (p, i) => p.accessStatus !== state.people[i]?.accessStatus,
       );
     if (
-      (state.rev === undefined || next.rev > state.rev || changedAccess) &&
+      (state.rev === undefined || next.rev > state.rev || changedAccess || changedAttendance) &&
       !modal.open
     ) {
       if (state === demo && !next.coach) chooseMetric(next.people[0]);
       if (state === demo) studentPanel = next.coach && !next.admin;
+      const expanded = new Set(Array.from(document.querySelectorAll(".rollCall[open]"), (el) => el.dataset.slot));
       state = next;
       render();
+      for (const el of document.querySelectorAll(".rollCall"))
+        if (expanded.has(el.dataset.slot)) el.open = true;
     } else if (!page && !modal.open && reviewDay !== fees.today()) {
       planIndex = 0;
       render();

@@ -223,6 +223,14 @@ const fees = (() => {
       .sort(
         (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
       );
+  function presence(classes, id, day) {
+    const slot = mine(classes, id, day).find((c) => c.date === day);
+    const time = new Intl.DateTimeFormat("es-AR", {
+      timeZone: "America/Argentina/Buenos_Aires",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).format(new Date());
+    return { time, slot: slot?.id ?? null };
+  }
   function capacity(c) {
     const rows = roster(c);
     if (
@@ -384,6 +392,7 @@ const fees = (() => {
     occurs,
     roster,
     attending,
+    presence,
     mine,
     capacity,
     checkWeek,

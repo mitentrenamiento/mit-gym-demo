@@ -2264,3 +2264,18 @@ html[data-demo] footer {
 .turns .head {
   flex-wrap: wrap;
 }
+
+.rollCall {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #eef5f8;
+  color: #07364c;
+  font-size: 14px;
+}
+.rollCall summary { font-weight: 800; cursor: pointer; }
+.rollCall div { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; }
+.rollCall span { overflow-wrap: anywhere; }
+.rollCall b, .rollCall div small { white-space: nowrap; font-size: 12px; }
+.rollCall b, .presence { color: #116453; font-weight: 800; }
+.presence { display: block; margin: 8px 0; }
