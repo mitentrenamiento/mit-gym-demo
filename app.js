@@ -2390,6 +2390,7 @@ const equipmentGroups = {
     "Dorsalera",
     "Sillón de cuádriceps",
     "Sillón de isquiotibiales",
+    "Bicicleta fija",
     "Máquina de extensión",
     "Caminadora",
   ],
@@ -2399,6 +2400,8 @@ const equipmentGroups = {
     "Elásticos",
     "Balón medicinal (bola pesada)",
     "Soga para saltar",
+    "Soga para polea",
+    "Agarre corto para polea",
   ],
 };
 const inventory = Object.values(equipmentGroups).flat();
@@ -2415,7 +2418,7 @@ function equipmentAvailable(name) {
   );
 }
 const gymCatalog = () =>
-  exercises.catalog.filter((x) => equipmentAvailable(x.equipment));
+  exercises.catalog.filter((x) => equipmentAvailable(x.equipment) && equipmentAvailable(x.accessory));
 function gymPage() {
   if (!isTrainer()) return "";
   const active = state.equipment ?? inventory;
@@ -2533,8 +2536,10 @@ function moveFields(m) {
   if (illustration && !catalog.includes(illustration))
     catalog.push(illustration);
   const extras = (state.equipment ?? []).filter((x) => !inventory.includes(x));
-  const group = catalog.filter((x) => !muscle || x.muscle === muscle);
+  const group = catalog.filter((x) => !muscle || x.muscles.includes(muscle));
   const list = group.filter((x) => !equipment || x.equipment === equipment);
+  const alternatives = equipment && muscle
+    ? catalog.filter(x => x.equipment === equipment && !list.includes(x)) : [];
   const preset =
     illustration && list.includes(illustration) && m.name === illustration.name;
   const other =
@@ -2548,7 +2553,7 @@ function moveFields(m) {
     choices(
       "Músculo o grupo muscular",
       "muscle",
-      [...exercises.catalog.map((x) => x.muscle), "Otro"],
+      [...exercises.catalog.flatMap((x) => x.muscles), "Otro"],
       muscle,
       "Todos los grupos",
     ) +
@@ -2571,7 +2576,7 @@ function moveFields(m) {
           equipment === "Otro material" ? "" : equipment,
         )
       : "") +
-    `<label>Ejercicio<select name="preset">${guideOptions(list, preset ? illustration.id : "", "Personalizado")}</select></label>` +
+    `<label>Ejercicio<select name="preset">${guideOptions(list, preset ? illustration.id : "", "Personalizado")}${alternatives.length ? '<optgroup label="Otros músculos en esta máquina">'+alternatives.map(x=>`<option value="${x.id}">${x.name} · ${x.muscle}</option>`).join("")+'</optgroup>' : ""}</select></label>` +
     (preset
       ? ""
       : field("Nombre del ejercicio", "name", m.name) +
@@ -2598,20 +2603,20 @@ function changeExercise(target) {
     return;
   }
   if (!["muscle", "equipment", "preset"].includes(target.name)) return;
-  let muscle = value("muscle"),
-    equipment = target.name === "muscle" ? "" : value("equipment");
+  let muscle = value("muscle"), equipment = value("equipment");
+  if (target.name === "muscle" && (!muscle || !catalog.some(x =>
+    x.equipment === equipment && x.muscles.includes(muscle)))) equipment = "";
+  if (target.name === "equipment" && catalog.some(x => x.equipment === equipment) &&
+      !catalog.some(x => x.equipment === equipment && x.muscles.includes(muscle))) muscle = "";
+  const options = catalog.filter(x => (!equipment || x.equipment === equipment) &&
+    (!muscle || x.muscles.includes(muscle)));
   const entry =
     target.name !== "preset" &&
     (value("name").trim() || (target.name === "equipment" && !equipment))
       ? null
       : target.name === "preset"
         ? catalog.find((x) => x.id === target.value)
-        : catalog.find(
-            (x) =>
-              (muscle || equipment) &&
-              (!muscle || x.muscle === muscle) &&
-              (!equipment || equipment === x.equipment),
-          );
+        : (muscle || equipment) && (options.find(x => x.muscle === muscle) || options[0]);
   const custom = {
     muscle,
     equipment:
@@ -2621,7 +2626,8 @@ function changeExercise(target) {
     name: value("name"),
     guide: "",
   };
-  box.innerHTML = moveFields(entry ? { ...entry, guide: entry.id } : custom);
+  box.innerHTML = moveFields(entry ? { ...entry, guide: entry.id,
+    muscle: entry.muscles.includes(muscle) ? muscle : entry.muscle } : custom);
 }
 function readExercise(row) {
   const value = (name) =>
@@ -2637,10 +2643,10 @@ function readExercise(row) {
   const candidate = exercises.match({ name });
   const matched =
     preset ||
-    (candidate && equipmentAvailable(candidate.equipment) ? candidate : null);
+    (candidate && gymCatalog().includes(candidate) ? candidate : null);
   const inferred =
     matched &&
-    (!muscle || muscle === matched.muscle) &&
+    (!muscle || matched.muscles.includes(muscle)) &&
     (!equipment || equipment === matched.equipment)
       ? matched
       : null;

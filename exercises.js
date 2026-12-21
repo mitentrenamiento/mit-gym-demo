@@ -8,6 +8,72 @@ const exercises = (() => {
     ball = "Balón medicinal (bola pesada)",
     cable = "Polea",
     kb = "Pesa rusa";
+  const targets = {
+    dorsal: ["Espalda", "Bíceps", "Antebrazos", "Hombros"],
+    dorsalWide: ["Espalda", "Hombros", "Bíceps"],
+    dorsalUnder: ["Espalda", "Bíceps", "Antebrazos"],
+    straightPull: ["Espalda", "Tríceps", "Abdomen"],
+    pushDown: ["Tríceps"],
+    cableCrunch: ["Abdomen"],
+    facePull: ["Hombros", "Espalda", "Trapecios", "Bíceps"],
+    ropeDown: ["Tríceps"],
+    dorsalNeutral: ["Espalda", "Bíceps", "Antebrazos"],
+    legpress: ["Cuádriceps", "Glúteos", "Aductores"],
+    pressHigh: ["Glúteos", "Cuádriceps", "Isquiotibiales", "Aductores"],
+    pressWide: ["Aductores", "Glúteos", "Cuádriceps"],
+    pressOne: ["Cuádriceps", "Glúteos", "Aductores"],
+    pressCalf: ["Gemelos", "Sóleo"],
+    bike: [
+      "Cuádriceps",
+      "Glúteos",
+      "Isquiotibiales",
+      "Gemelos",
+      "Sóleo",
+      "Flexores de cadera",
+      "Cardio",
+    ],
+    bikeUp: ["Glúteos", "Cuádriceps", "Gemelos", "Abdomen", "Cardio"],
+    quadSeat: ["Cuádriceps"],
+    quadOne: ["Cuádriceps"],
+    legCurl: ["Isquiotibiales", "Gemelos"],
+    legCurlOne: ["Isquiotibiales", "Gemelos"],
+    prone: ["Isquiotibiales", "Gemelos"],
+    proneOne: ["Isquiotibiales", "Gemelos"],
+    bench: ["Pecho", "Tríceps", "Hombros"],
+    benchDB: ["Pecho", "Tríceps", "Hombros"],
+    chest: ["Pecho", "Tríceps", "Hombros"],
+    pull: ["Espalda", "Bíceps", "Hombros"],
+    seated: ["Espalda", "Bíceps", "Hombros"],
+    chin: ["Espalda", "Bíceps", "Antebrazos"],
+    walk: ["Cuerpo completo", "Cardio", "Cuádriceps", "Glúteos", "Gemelos"],
+  };
+  const cues = {
+    dorsal: "Bajá la barra al pecho y volvé con control.",
+    dorsalWide: "Agarre amplio, con los codos hacia abajo.",
+    dorsalUnder: "Palmas hacia vos y codos cerca del cuerpo.",
+    straightPull:
+      "Llevá la barra hacia los muslos con los codos apenas flexionados.",
+    pushDown: "Mantené los codos junto al torso y extendé los brazos.",
+    cableCrunch: "Con soga, acercá las costillas a la pelvis.",
+    facePull: "Acercá la soga a la cara, separando las manos a ambos lados.",
+    ropeDown: "Extendé los codos y separá las puntas de la soga al final.",
+    dorsalNeutral: "Palmas enfrentadas, llevá el agarre al pecho.",
+    legpress:
+      "Apoyá toda la planta y acompañá la dirección de los pies con las rodillas.",
+    pressHigh: "Pies más arriba en la plataforma, con la pelvis apoyada.",
+    pressWide: "Separá los pies y alineá las rodillas con las puntas.",
+    pressOne: "Empujá con una pierna por vez, sin girar la pelvis.",
+    pressCalf:
+      "Con el antepié apoyado, mové los tobillos sin bloquear las rodillas.",
+    bike: "Pedaleá sentado, con el movimiento continuo.",
+    bikeUp: "Solo en bicicletas aptas para pedalear de pie.",
+    quadSeat: "Extendé las rodillas y bajá el rodillo con control.",
+    quadOne: "Extendé una rodilla por vez, sin levantar la cadera.",
+    legCurl: "Flexioná las rodillas llevando los talones hacia atrás.",
+    legCurlOne: "Llevá un talón hacia atrás por vez.",
+    prone: "Boca abajo, flexioná las rodillas sin despegar la cadera.",
+    proneOne: "Boca abajo, acercá un talón por vez a los glúteos.",
+  };
   const catalog = [
     ["bench", "Pecho", "Banco y barra", "Press de banca", "bench", bar],
     [
@@ -54,8 +120,20 @@ const exercises = (() => {
     ["goblet", "Cuádriceps", kb, "Sentadilla goblet", "squat"],
     ["front", "Cuádriceps", db, "Sentadilla con mancuernas", "squat"],
     ["legpress", "Cuádriceps", "Prensa de piernas", "Prensa", "legpress"],
-    ["quadSeat", "Cuádriceps", "Sillón de cuádriceps", "Extensión de rodillas", "extension"],
-    ["legCurl", "Isquiotibiales", "Sillón de isquiotibiales", "Curl femoral sentado", "legCurl"],
+    [
+      "quadSeat",
+      "Cuádriceps",
+      "Sillón de cuádriceps",
+      "Extensión de rodillas",
+      "extension",
+    ],
+    [
+      "legCurl",
+      "Isquiotibiales",
+      "Sillón de isquiotibiales",
+      "Curl femoral sentado",
+      "legCurl",
+    ],
     [
       "extension",
       "Cuádriceps",
@@ -90,7 +168,109 @@ const exercises = (() => {
     ["walk", "Cuerpo completo", "Caminadora", "Caminata en cinta", "walk"],
     ["dead", "Cuerpo completo", bar, "Peso muerto", "dead"],
     ["deadKB", "Cuerpo completo", kb, "Peso muerto con pesa rusa", "dead"],
+    ["dorsalWide", "Espalda", "Dorsalera", "Jalón con agarre amplio", "pull"],
+    ["dorsalUnder", "Espalda", "Dorsalera", "Jalón con agarre supino", "pull"],
+    [
+      "straightPull",
+      "Espalda",
+      "Dorsalera",
+      "Pullover en polea alta",
+      "straightPull",
+    ],
+    [
+      "pushDown",
+      "Tríceps",
+      "Dorsalera",
+      "Extensión de tríceps con barra",
+      "pushDown",
+    ],
+    [
+      "cableCrunch",
+      "Abdomen",
+      "Dorsalera",
+      "Crunch de rodillas con soga",
+      "cableCrunch",
+    ],
+    ["facePull", "Hombros", "Dorsalera", "Face pull con soga", "facePull"],
+    [
+      "ropeDown",
+      "Tríceps",
+      "Dorsalera",
+      "Extensión de tríceps con soga",
+      "ropeDown",
+    ],
+    [
+      "dorsalNeutral",
+      "Espalda",
+      "Dorsalera",
+      "Jalón con agarre neutro",
+      "pull",
+    ],
+    [
+      "pressHigh",
+      "Glúteos",
+      "Prensa de piernas",
+      "Prensa con pies altos",
+      "legpress",
+    ],
+    [
+      "pressWide",
+      "Aductores",
+      "Prensa de piernas",
+      "Prensa con pies separados",
+      "legpress",
+    ],
+    [
+      "pressOne",
+      "Cuádriceps",
+      "Prensa de piernas",
+      "Prensa unilateral",
+      "legpress",
+    ],
+    [
+      "pressCalf",
+      "Gemelos",
+      "Prensa de piernas",
+      "Elevación de talones en prensa",
+      "legpress",
+    ],
+    [
+      "quadOne",
+      "Cuádriceps",
+      "Sillón de cuádriceps",
+      "Extensión de rodilla unilateral",
+      "extension",
+    ],
+    [
+      "prone",
+      "Isquiotibiales",
+      "Sillón de isquiotibiales",
+      "Curl femoral acostado",
+      "prone",
+    ],
+    [
+      "proneOne",
+      "Isquiotibiales",
+      "Sillón de isquiotibiales",
+      "Curl femoral acostado unilateral",
+      "prone",
+    ],
+    [
+      "legCurlOne",
+      "Isquiotibiales",
+      "Sillón de isquiotibiales",
+      "Curl femoral sentado unilateral",
+      "legCurl",
+    ],
+    ["bike", "Cuádriceps", "Bicicleta fija", "Pedaleo sentado", "cycle"],
+    ["bikeUp", "Glúteos", "Bicicleta fija", "Pedaleo de pie", "cycle"],
   ].map(([id, muscle, equipment, name, pose, gear = equipment]) => ({
+    muscles: targets[id] || [muscle],
+    accessory: ["facePull", "ropeDown", "cableCrunch"].includes(id)
+      ? "Soga para polea"
+      : id === "dorsalNeutral"
+        ? "Agarre corto para polea"
+        : null,
     id,
     muscle,
     equipment,
@@ -99,6 +279,10 @@ const exercises = (() => {
     gear,
   }));
   const aliases = {
+    "bicicleta fija": "bike",
+    bicicleta: "bike",
+    dorsalera: "dorsal",
+    "curl femoral tumbado": "prone",
     prebanca: "bench",
     "press banca": "bench",
     "press de banca con barra": "bench",
@@ -174,7 +358,506 @@ const exercises = (() => {
       <path d="M-9 31 H9" stroke="${aqua}" stroke-width="3"/>
     </g>`;
   }
-  function frame({ pose, gear }, end, female, mid = false) {
+  // Coordenadas en la vista lateral de 160 × 152. Los puntos de contacto
+  // giran con los pedales, los rodillos y el brazo de la prensa.
+  const red = "#b43b49",
+    steelDark = "#374956",
+    far = "#516d80";
+  function polar(p, r, deg) {
+    const a = (deg * Math.PI) / 180;
+    return shift(p, r * Math.cos(a), r * Math.sin(a));
+  }
+  function joint(a, b, length, side = 1) {
+    const x = b[0] - a[0],
+      y = b[1] - a[1],
+      d = Math.hypot(x, y);
+    const scale = (side * Math.sqrt(Math.max(0, length ** 2 - d ** 2 / 4))) / d;
+    return shift(a, x / 2 + y * scale, y / 2 - x * scale);
+  }
+  function torso(head, s, h, female, face = [6, 2]) {
+    return (
+      line([s, head], skin, 7) +
+      (female
+        ? athleteTop(s, h) + athleteHead(head, face)
+        : line([s, h], shirt, 19) +
+          line([shift(s, -4, 0), shift(h, -4, 0)], "#126980", 4) +
+          dot(head, 10, navy) +
+          dot(shift(head, ...face), 7, skin))
+    );
+  }
+  function arm(s, e, w) {
+    return (
+      line([s, e, w], skin, 7) +
+      line([s, [(s[0] + e[0]) / 2, (s[1] + e[1]) / 2]], shirt, 11) +
+      dot(w, 4, skin)
+    );
+  }
+  function leg(h, k, f, toe, color = navy) {
+    return (
+      line([h, k], color, 14) +
+      line([k, f], color, 10) +
+      line([f, toe], color, 7) +
+      line([shift(f, 1, 1), toe], aqua, 2)
+    );
+  }
+  function stack(x, lift) {
+    return (
+      line(
+        [
+          [x, 134],
+          [x, 10],
+        ],
+        steel,
+        3,
+      ) +
+      Array.from({ length: 7 }, (_, i) =>
+        line(
+          [
+            [x - 8, 130 - i * 5 - (i > 3 ? lift : 0)],
+            [x + 8, 130 - i * 5 - (i > 3 ? lift : 0)],
+          ],
+          steelDark,
+          4,
+        ),
+      ).join("")
+    );
+  }
+  function cycle(t, female, standing) {
+    const crank = [78, 103],
+      hip = standing ? [77, 48 + 2 * t] : [62, 58],
+      s = standing ? [102, 24 + 2 * t] : [90, 30],
+      grip = [121, 50],
+      angle = 90 + 120 * t;
+    const pedal = (a, color) => {
+      const pedal = polar(crank, 13, a),
+        f = shift(pedal, -6, -5);
+      return (
+        line([crank, pedal], steelDark, 4) +
+        line([shift(pedal, -7, 0), shift(pedal, 7, 0)], steelDark, 3) +
+        leg(hip, joint(hip, f, 31), f, shift(f, 11, 2), color)
+      );
+    };
+    return (
+      pedal(angle + 180, far) +
+      line(
+        [
+          [31, 136],
+          [135, 136],
+        ],
+        steelDark,
+        5,
+      ) +
+      line(
+        [
+          [42, 134],
+          [69, 90],
+          [117, 112],
+          [114, 134],
+        ],
+        steelDark,
+        6,
+      ) +
+      line([[60, 66], crank, [115, 111], [111, 56], grip], steelDark, 5) +
+      line(
+        [
+          [48, 66],
+          [69, 66],
+        ],
+        red,
+        6,
+      ) +
+      line(
+        [
+          [111, 56],
+          [125, 46],
+        ],
+        navy,
+        4,
+      ) +
+      dot([116, 112], 20, steelDark) +
+      dot([116, 112], 16, "#c9d7dd") +
+      dot([116, 112], 12, red) +
+      line([[116, 112], polar([116, 112], 10, angle)], "white", 2) +
+      dot(crank, 10, steel) +
+      dot(crank, 6, navy) +
+      torso(shift(s, 8, -15), s, hip, female) +
+      arm(s, joint(s, grip, 21, -1), grip) +
+      pedal(angle, navy)
+    );
+  }
+  function pressMachine(id, t, female) {
+    const high = id === "pressHigh",
+      single = id === "pressOne",
+      calf = id === "pressCalf";
+    const hip = [56, 108],
+      s = [23, 87],
+      pivot = [139, 107];
+    const angle = calf ? 247 + t * 3 : 224 + t * 9;
+    const plate = polar(pivot, 69, angle);
+    const ankle = calf
+      ? [102, 55]
+      : shift(plate, high ? -11 : -2, high ? 0 : 9);
+    const toe = calf ? polar(ankle, 14, -76 + 22 * t) : shift(ankle, -8, -8);
+    const center = calf ? shift(toe, 2, -4) : plate;
+    let scene =
+      line([[16, 135], [149, 135], pivot, [133, 135]], steelDark, 6) +
+      line(
+        [
+          [15, 95],
+          [54, 119],
+          [74, 117],
+        ],
+        red,
+        9,
+      ) +
+      line(
+        [
+          [51, 118],
+          [44, 135],
+        ],
+        steelDark,
+        6,
+      ) +
+      line([pivot, center], red, 8) +
+      line(
+        [shift(center, -21, -21), shift(center, calf ? 3 : 20, calf ? 3 : 20)],
+        steelDark,
+        6,
+      ) +
+      dot(pivot, 6, steelDark) +
+      dot(pivot, 2, steel) +
+      weight(polar(pivot, 35, angle), bar);
+    const wide = id === "pressWide";
+    if (single) scene += leg(hip, [82, 105], [99, 130], [109, 130], far);
+    else
+      scene += leg(
+        hip,
+        joint(hip, shift(ankle, wide ? 10 : 4, wide ? 9 : 4), 37),
+        shift(ankle, wide ? 10 : 4, wide ? 9 : 4),
+        shift(toe, wide ? 10 : 4, wide ? 9 : 4),
+        far,
+      );
+    // Recuadro frontal de los apoyos sobre la plataforma.
+    scene += '<rect x="5" y="0" width="41" height="35" rx="5" fill="#cbdce3"/>';
+    for (const side of single ? [0] : [-1, 1]) {
+      const x = 25 + side * (wide ? 14 : 7),
+        y = calf ? 34 : high ? 11 : 18;
+      scene +=
+        line(
+          [
+            [x, y + 6],
+            [x + side * (wide ? 3 : 1), y - 6],
+          ],
+          navy,
+          6,
+        ) + dot([x + side * (wide ? 3 : 1), y - 6], 3.6, aqua);
+    }
+    return (
+      scene +
+      torso([14, 72], s, hip, female, [6, -3]) +
+      leg(hip, joint(hip, ankle, 37), ankle, toe) +
+      arm(s, [33, 109], [54, 114]) +
+      line(
+        [
+          [53, 114],
+          [58, 123],
+        ],
+        steelDark,
+        4,
+      )
+    );
+  }
+  function legMachine(id, t, female) {
+    const prone = id.startsWith("prone"),
+      curl = prone || id.startsWith("legCurl"),
+      single = id.endsWith("One");
+    const h = prone ? [77, 78] : [59, 82],
+      k = prone ? [112, 83] : [94, 85],
+      s = prone ? [40, 85] : [53, 45];
+    const angle = prone ? 10 - 53 * t : curl ? 6 + 46 * t : 88 - 41 * t;
+    const f = polar(k, prone ? 34 : 39, angle),
+      roller = polar(k, prone ? 27 : 32, angle);
+    const shoe = polar(f, 10, angle + (prone ? 90 : -90));
+    const tower = prone ? 72 : 17;
+    let scene =
+      stack(tower, t * 11) +
+      line(
+        [
+          [9, 135],
+          [135, 135],
+        ],
+        steelDark,
+        5,
+      ) +
+      line(
+        [
+          [44, 135],
+          [44, 92],
+          [99, 91],
+          [99, 134],
+        ],
+        steelDark,
+        5,
+      ) +
+      line(
+        prone
+          ? [
+              [25, 96],
+              [75, 87],
+              [108, 92],
+            ]
+          : [
+              [39, 36],
+              [48, 92],
+              [89, 92],
+            ],
+        red,
+        9,
+      ) +
+      line(
+        [
+          [tower, 100 - t * 11],
+          [tower, 10],
+          [tower + 12, 10],
+          [tower + 12, 128],
+          [101, 128],
+          k,
+        ],
+        steelDark,
+        2,
+      ) +
+      line([k, roller], steelDark, 5) +
+      dot(k, 7, steel);
+    if (single)
+      scene += leg(
+        h,
+        shift(k, -4, 2),
+        prone ? [140, 95] : [80, 121],
+        prone ? [137, 105] : [91, 124],
+        far,
+      );
+    const offset = angle + (curl ? 90 : -90);
+    const pad = polar(roller, 9, prone ? angle - 90 : offset);
+    return (
+      scene +
+      torso(
+        prone ? [23, 81] : [52, 28],
+        s,
+        h,
+        female,
+        prone ? [-2, 6] : [6, 2],
+      ) +
+      leg(h, k, f, shoe) +
+      arm(s, prone ? [50, 105] : [54, 68], prone ? [30, 111] : [66, 86]) +
+      (!prone && curl ? dot([83, 76], 7, steelDark) : "") +
+      line([k, pad], steelDark, 3) +
+      dot(k, 4, steel) +
+      dot(pad, 7, steelDark) +
+      dot(pad, 2, steel)
+    );
+  }
+  function cableMachine(id, t, female) {
+    const pull = id.startsWith("dorsal"),
+      crunch = id === "cableCrunch";
+    const mount = [101, 3];
+    let scene =
+      stack(141, 12 * t) +
+      line([[126, 135], [126, 4], mount], steelDark, 5) +
+      line([[141, 100 - 12 * t], [141, 4], mount], steelDark, 2) +
+      dot(mount, 5, steelDark) +
+      line(
+        [
+          [32, 135],
+          [152, 135],
+        ],
+        steelDark,
+        5,
+      );
+    if (pull) {
+      const y = 56;
+      const neutral = id === "dorsalNeutral",
+        wide = id === "dorsalWide",
+        close = id === "dorsalUnder" || neutral;
+      const width = wide ? 42 : neutral ? 9 : close ? 16 : 30;
+      const z = (wide ? 20 : 12) + t * (wide ? 20 : 24);
+      scene +=
+        line(
+          [
+            [80, 135],
+            [80, 96],
+          ],
+          steelDark,
+          5,
+        ) +
+        line(
+          [
+            [55, 96],
+            [107, 96],
+          ],
+          red,
+          7,
+        ) +
+        line([mount, [80, 4], [80, z]], steelDark, 2) +
+        dot([80, 4], 5, steelDark);
+      for (const dir of [-1, 1]) {
+        const foot = [80 + 17 * dir, 131];
+        scene += leg(
+          [80 + 6 * dir, 90],
+          [80 + dir * 22, 99],
+          foot,
+          shift(foot, dir * 9, 0),
+        );
+      }
+      scene +=
+        line(
+          [
+            [56, 90],
+            [104, 90],
+          ],
+          steelDark,
+          7,
+        ) +
+        (female
+          ? '<path d="M76 30 Q63 17 60 51 L55 59 Q75 56 76 30" fill="' +
+            navy +
+            '"/>'
+          : "") +
+        dot([80, 37], 11, navy) +
+        dot([80, 40], 8, skin) +
+        line(
+          [
+            [80, 47],
+            [80, 55],
+          ],
+          skin,
+          7,
+        ) +
+        '<path d="M64 52 Q80 49 96 52 L90 87 H70Z" fill="' +
+        shirt +
+        '"/>' +
+        line(
+          [
+            [71, 86],
+            [89, 86],
+          ],
+          aqua,
+          3,
+        );
+      scene += line(
+        neutral
+          ? [
+              [71, z + 4],
+              [71, z - 4],
+              [89, z - 4],
+              [89, z + 4],
+            ]
+          : [
+              [29, z + 7],
+              [44, z],
+              [116, z],
+              [131, z + 7],
+            ],
+        steelDark,
+        4,
+      );
+      for (const dir of [-1, 1]) {
+        const shoulder = [80 + dir * 13, y],
+          hand = [80 + dir * width, z + (wide ? 3 : 0)];
+        const elbow = close
+          ? [80 + dir * (15 + t * 3), 34 + t * 22]
+          : [
+              80 + dir * (wide ? [31, 42, 37] : [23, 36, 26])[t],
+              (wide ? [38, 60, 78] : [33, 54, 78])[t],
+            ];
+        scene +=
+          arm(shoulder, elbow, hand) +
+          line(
+            [shift(hand, -3, close ? -3 : 3), shift(hand, 3, close ? -3 : 3)],
+            navy,
+            2,
+          );
+      }
+      return scene;
+    }
+    let h = [65, 76],
+      s = [71, 39],
+      head = [75, 22],
+      e = [74, 62],
+      w = polar(e, 22, -23 + 50 * t);
+    if (id === "facePull") {
+      h = [48, 79];
+      s = [42, 40];
+      head = [40, 23];
+      w = [87 - 21 * t, 26 - 2 * t];
+      e = [
+        [64, 32],
+        [58, 47],
+        [33, 48],
+      ][t];
+    } else if (id === "straightPull") {
+      h = [52, 78];
+      s = [72, 44];
+      head = [82, 30];
+      e = polar(s, 23, -15 + 50 * t);
+      w = polar(e, 22, -6 + 50 * t);
+    } else if (crunch) {
+      h = [59, 99];
+      s = polar(h, 39, -78 + 24 * t);
+      head = polar(s, 16, -55 + 34 * t);
+      e = shift(s, 18, 5 + 7 * t);
+      w = shift(head, 4, -4);
+    }
+    if (crunch || id === "facePull" || id === "ropeDown") {
+      const hook = shift(w, 10, -12);
+      scene +=
+        line([mount, hook], steelDark, 2) +
+        line([w, hook, shift(w, 5 + 3 * t, 2)], steelDark, 3) +
+        dot(hook, 3, steel);
+    } else
+      scene +=
+        line([mount, w], steelDark, 2) +
+        line([shift(w, -6, -1), shift(w, 6, 1)], steelDark, 4);
+    if (crunch) scene += leg(h, [70, 131], [36, 132], [26, 132]);
+    else if (id === "facePull")
+      scene += leg(h, [60, 105], [56, 131], [68, 132]);
+    else scene += leg(h, [72, 103], [65, 131], [77, 132]);
+    return (
+      scene + torso(head, s, h, female, crunch ? [3, 6] : [6, 2]) + arm(s, e, w)
+    );
+  }
+  function machineFrame(id, t, female) {
+    switch (id) {
+      case "bike":
+      case "bikeUp":
+        return cycle(t, female, id === "bikeUp");
+      case "legpress":
+      case "pressWide":
+      case "pressHigh":
+      case "pressOne":
+      case "pressCalf":
+        return pressMachine(id, t, female);
+      case "prone":
+      case "proneOne":
+      case "quadSeat":
+      case "quadOne":
+      case "legCurl":
+      case "legCurlOne":
+        return legMachine(id, t, female);
+      case "dorsal":
+      case "dorsalWide":
+      case "dorsalUnder":
+      case "dorsalNeutral":
+      case "ropeDown":
+      case "facePull":
+      case "straightPull":
+      case "pushDown":
+      case "cableCrunch":
+        return cableMachine(id, t, female);
+    }
+  }
+  function frame({ id, pose, gear }, end, female, mid = false) {
+    const machine = machineFrame(id, mid ? 1 : end ? 2 : 0, female);
+    if (machine) return machine;
     let head = [70, 26],
       s = [70, 43],
       h = [70, 82],
@@ -288,7 +971,6 @@ const exercises = (() => {
         w = choose([78, 73], [55, 36], [66, 56]);
         break;
       case "chest":
-      case "legCurl":
       case "extension":
         back =
           seat(63, 91) +
@@ -312,10 +994,9 @@ const exercises = (() => {
         } else {
           e = [63, 69];
           w = [74, 84];
-          const curl = pose === "legCurl";
-          f = curl ? choose([132, 86], [86, 125], [118, 116]) : choose(f, [132, 86], [121, 114]);
+          f = choose(f, [132, 86], [121, 114]);
           back += line([[78, 90], k, f], steel, 6);
-          front = curl ? dot([84,77], 7) + dot(shift(f, -6, 4), 7) : dot(shift(f, 1, -4), 8);
+          front = dot(shift(f, 1, -4), 8);
         }
         break;
       case "push":
@@ -429,34 +1110,6 @@ const exercises = (() => {
         }
         break;
       }
-      case "legpress":
-        head = [27, 60];
-        s = [33, 77];
-        h = [56, 110];
-        e = [39, 97];
-        w = [51, 111];
-        k = choose([58, 70], [81, 82], [68, 72]);
-        f = choose([95, 64], [109, 51]);
-        back =
-          line(
-            [
-              [22, 135],
-              [145, 15],
-            ],
-            steel,
-            5,
-          ) +
-          line(
-            [
-              [24, 81],
-              [49, 119],
-              [75, 119],
-            ],
-            navy,
-            9,
-          ) +
-          line([shift(f, -8, -17), shift(f, 19, 11)], navy, 7);
-        break;
       case "bridge":
       case "crunch": {
         const up = pose === "crunch" && end;
@@ -703,9 +1356,12 @@ const exercises = (() => {
       "#cadde5",
       2,
     )}${Array.from({ length: still ? 1 : 3 }, (_, i) => `<g class="pose">${frame(item, i === 2, female, i === 1)}</g>`).join("")}</svg>`;
+    const detail = cues[item.id]
+      ? `<span class="exerciseCue">${cues[item.id]}</span><span class="muscles">${item.muscles.join(" · ")}</span>`
+      : "";
     return still
       ? `<div class="technique" role="img" aria-label="${label} · Mantener">${art}Mantener</div>`
-      : `<button class="technique" type="button" data-act="motion" aria-label="${label} · Pausar animación" aria-pressed="${paused}">${art}</button>`;
+      : `<button class="technique${item.pose === "cycle" ? " pedaling" : ""}" type="button" data-act="motion" aria-label="${label} · Pausar animación" aria-pressed="${paused}">${art}${detail}</button>`;
   }
   return {
     catalog,
