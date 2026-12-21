@@ -2583,7 +2583,7 @@ function moveFields(m) {
 const move = (
   m = {},
 ) => `<div class="move"><div class="head"><strong>Ejercicio</strong>${small("remove", "x", "Quitar ejercicio")}</div><div class="moveFields">${moveFields(m)}</div>
-<div class="dose">${number("Series", "sets", m.sets || 3)}${field("Reps o tiempo", "reps", m.reps || "10")}<label>Peso (kg)<input name="weight" type="number" min="0" step="any" inputmode="decimal" placeholder="Opcional" value="${esc(m.weight ?? "")}"></label></div></div>`;
+<div class="dose">${number("Series", "sets", m.sets || 3)}${field("Reps o tiempo", "reps", m.reps || "10")}<label>Peso (kg)<input name="weight" type="number" min="0" step="any" inputmode="decimal" ${m.guide === "hipBody" ? 'disabled placeholder="Sin carga"' : 'placeholder="Opcional"'} value="${esc(m.weight ?? "")}"></label></div></div>`;
 function changeExercise(target) {
   const box = target.closest(".moveFields");
   if (!box) return;
@@ -2622,6 +2622,10 @@ function changeExercise(target) {
     name: value("name"),
     guide: "",
   };
+  const weight = box.closest(".move").querySelector('[name="weight"]');
+  if (entry?.id === "hipBody") weight.value = "";
+  weight.disabled = entry?.id === "hipBody";
+  weight.placeholder = weight.disabled ? "Sin carga" : "Opcional";
   box.innerHTML = moveFields(entry ? { ...entry, guide: entry.id,
     muscle: entry.muscles.includes(muscle) ? muscle : entry.muscle } : custom);
 }
