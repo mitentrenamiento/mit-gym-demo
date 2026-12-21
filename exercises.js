@@ -48,7 +48,10 @@ const exercises = (() => {
     chin: ["Espalda", "Bíceps", "Antebrazos"],
     walk: ["Cuerpo completo", "Cardio", "Cuádriceps", "Glúteos", "Gemelos"],
   };
+  const shrugCue = "Elevá los hombros hacia las orejas con los brazos extendidos y bajá despacio.";
   const cues = {
+    shrugDB: shrugCue,
+    shrugBar: shrugCue,
     hipThrust: "Apoyá la espalda alta en el banco y los pies en la plataforma. Elevá la cadera con la barra sobre la pelvis.",
     rollout: "Desde las rodillas, rodá hacia adelante y volvé sin arquear la espalda.",
     dorsal: "Bajá la barra al pecho y volvé con control.",
@@ -105,6 +108,8 @@ const exercises = (() => {
     ["press", "Hombros", bar, "Press militar", "press"],
     ["shoulder", "Hombros", db, "Press de hombros", "press"],
     ["lateral", "Hombros", db, "Elevaciones laterales", "lateral"],
+    ["shrugDB", "Trapecios", db, "Encogimientos de hombros con mancuernas", "shrug"],
+    ["shrugBar", "Trapecios", bar, "Encogimientos de hombros con barra", "shrug"],
     [
       "bandRaise",
       "Hombros",
@@ -284,6 +289,8 @@ const exercises = (() => {
     gear,
   }));
   const aliases = {
+    "encogimientos con mancuernas": "shrugDB",
+    "encogimientos con barra": "shrugBar",
     "hip thrust": "hipThrust",
     "hip thrust con barra en banco": "hipThrust",
     "elevación de cadera con barra": "hipThrust",
@@ -848,9 +855,11 @@ const exercises = (() => {
       const head = polar(shoulder, 19, [223, 211, 198][t]);
       return line([[16, 136], [148, 136]], steelDark, 6) +
         line([[35, 136], [35, 107]], steelDark, 8) +
-        line([[23, 106], [46, 106]], red, 10) +
-        line([[102, 132], [145, 132]], steelDark, 6) +
-        leg(hip, knee, ankle, [132, 126]) +
+        '<path d="M20 104 Q36 96 52 104 L51 112 Q36 107 21 112Z" fill="#121417"/>' +
+        '<path d="M23 104 Q36 99 49 104" fill="none" stroke="#46494c" stroke-width="2"/>' +
+        line([[141, 136], [141, 121]], steelDark, 6) +
+        line([[106, 135], [146, 121]], steelDark, 6) +
+        leg(hip, knee, ankle, [132, 120]) +
         torso(head, shoulder, hip, female, [4, -5]) +
         arm(shoulder, elbow, hand) + weight(load, bar) +
         dot(shift(load, -6, -5), 3, skin);
@@ -1260,7 +1269,7 @@ const exercises = (() => {
             : press
               ? 59
               : 42;
-    const h = [80, y + 34];
+    const lift = pose === "shrug" ? (mid ? 4 : end ? 8 : 0) : 0;
     let back = pull
       ? line(
           [
@@ -1292,7 +1301,7 @@ const exercises = (() => {
       load = "";
     for (const d of [-1, 1]) {
       const pt = (x, dy) => [80 + d * x, y + dy],
-        s = pt(12, 0),
+        s = pose === "shrug" ? pt(16, -lift) : pt(12, 0),
         f = pt(13, rope ? 91 : chin ? 74 : pull ? 76 : 134 - y);
       const e =
         mid && !rope
@@ -1330,6 +1339,17 @@ const exercises = (() => {
         line([pt(6, 34), knee], navy, 13) +
         line([knee, f], navy, 9) +
         line([f, shift(f, d * 7, 0)], navy, 7);
+      if (pose === "shrug") {
+        const wrist = pt(gear === db ? 26 : 20, 44 - lift);
+        const elbow = [(s[0] + wrist[0]) / 2, s[1] + 22];
+        arms += line([pt(8, 2), s], shirt, 11) + arm(s, elbow, wrist);
+        if (gear === db) load += weight(wrist, db);
+        else {
+          if (d === -1) load += line([pt(-57, 44 - lift), pt(57, 44 - lift)], navy, 4);
+          load += line([pt(48, 34 - lift), pt(48, 54 - lift)], navy, 8) + dot(wrist, 4, skin);
+        }
+        continue;
+      }
       arms +=
         line([s, e, w], skin, 7) +
         line([s, [(s[0] + e[0]) / 2, (s[1] + e[1]) / 2]], shirt, 11) +
