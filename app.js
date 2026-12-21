@@ -2378,6 +2378,7 @@ const guideOptions = (entries, selected, placeholder) =>
 const equipmentGroups = {
   "Máquinas y bancos": [
     "Banco",
+    "Banco de hip thrust",
     "Máquina de pecho",
     "Prensa de piernas",
     "Dorsalera",

@@ -9,6 +9,7 @@ const exercises = (() => {
     cable = "Polea",
     kb = "Pesa rusa";
   const targets = {
+    hipThrust: ["Glúteos", "Isquiotibiales"],
     dorsal: ["Espalda", "Bíceps", "Antebrazos", "Hombros"],
     dorsalWide: ["Espalda", "Hombros", "Bíceps"],
     dorsalUnder: ["Espalda", "Bíceps", "Antebrazos"],
@@ -48,6 +49,7 @@ const exercises = (() => {
     walk: ["Cuerpo completo", "Cardio", "Cuádriceps", "Glúteos", "Gemelos"],
   };
   const cues = {
+    hipThrust: "Apoyá la espalda alta en el banco y los pies en la plataforma. Elevá la cadera con la barra sobre la pelvis.",
     rollout: "Desde las rodillas, rodá hacia adelante y volvé sin arquear la espalda.",
     dorsal: "Bajá la barra al pecho y volvé con control.",
     dorsalWide: "Agarre amplio, con los codos hacia abajo.",
@@ -152,6 +154,7 @@ const exercises = (() => {
     ],
     ["bridge", "Glúteos", body, "Puente de glúteos", "bridge"],
     ["bridgeBar", "Glúteos", bar, "Puente con barra", "bridge"],
+    ["hipThrust", "Glúteos", "Banco de hip thrust", "Hip thrust con barra", "hipThrust", bar],
     ["kick", "Glúteos", cable, "Patada de glúteo en polea", "kick"],
     ["raise", "Gemelos", body, "Elevación de talones", "raise"],
     ["calf", "Gemelos", db, "Elevación de talones con mancuernas", "raise"],
@@ -268,7 +271,7 @@ const exercises = (() => {
     ["bikeUp", "Glúteos", "Bicicleta fija", "Pedaleo de pie", "cycle"],
   ].map(([id, muscle, equipment, name, pose, gear = equipment]) => ({
     muscles: targets[id] || [muscle],
-    accessory: ["facePull", "ropeDown", "cableCrunch"].includes(id)
+    accessory: id === "hipThrust" ? bar : ["facePull", "ropeDown", "cableCrunch"].includes(id)
       ? "Soga para polea"
       : id === "dorsalNeutral"
         ? "Agarre corto para polea"
@@ -281,6 +284,9 @@ const exercises = (() => {
     gear,
   }));
   const aliases = {
+    "hip thrust": "hipThrust",
+    "hip thrust con barra en banco": "hipThrust",
+    "elevación de cadera con barra": "hipThrust",
     "bicicleta fija": "bike",
     bicicleta: "bike",
     dorsalera: "dorsal",
@@ -832,6 +838,23 @@ const exercises = (() => {
     );
   }
   function machineFrame(id, t, female) {
+    if (id === "hipThrust") {
+      const shoulder = [39, 92], ankle = [117, 125];
+      const hip = polar(shoulder, 45, [35, 18, 0][t]);
+      const knee = joint(hip, ankle, 33);
+      const load = shift(hip, 0, -10);
+      const hand = shift(load, -8, -4);
+      const elbow = joint(shoulder, hand, 21, -1);
+      const head = polar(shoulder, 19, [223, 211, 198][t]);
+      return line([[16, 136], [148, 136]], steelDark, 6) +
+        line([[35, 136], [35, 107]], steelDark, 8) +
+        line([[23, 106], [46, 106]], red, 10) +
+        line([[102, 132], [145, 132]], steelDark, 6) +
+        leg(hip, knee, ankle, [132, 126]) +
+        torso(head, shoulder, hip, female, [4, -5]) +
+        arm(shoulder, elbow, hand) + weight(load, bar) +
+        dot(shift(load, -6, -5), 3, skin);
+    }
     if (id === "rollout") {
       const knee = [41, 132], hip = polar(knee, 30, [-102, -62, -28][t]);
       const shoulder = polar(hip, 38, [-15, -11, -12][t]);
