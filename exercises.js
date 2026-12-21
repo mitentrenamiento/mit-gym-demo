@@ -48,6 +48,7 @@ const exercises = (() => {
     walk: ["Cuerpo completo", "Cardio", "Cuádriceps", "Glúteos", "Gemelos"],
   };
   const cues = {
+    rollout: "Desde las rodillas, rodá hacia adelante y volvé sin arquear la espalda.",
     dorsal: "Bajá la barra al pecho y volvé con control.",
     dorsalWide: "Agarre amplio, con los codos hacia abajo.",
     dorsalUnder: "Palmas hacia vos y codos cerca del cuerpo.",
@@ -155,6 +156,7 @@ const exercises = (() => {
     ["raise", "Gemelos", body, "Elevación de talones", "raise"],
     ["calf", "Gemelos", db, "Elevación de talones con mancuernas", "raise"],
     ["plank", "Abdomen", body, "Plancha abdominal", "plank"],
+    ["rollout", "Abdomen", "Rueda abdominal", "Roll out de rodillas", "rollout"],
     ["crunch", "Abdomen", body, "Crunch abdominal", "crunch"],
     ["crunchBall", "Abdomen", ball, "Crunch con balón medicinal", "crunch"],
     ["rope", "Cuerpo completo", "Soga para saltar", "Saltos con soga", "rope"],
@@ -287,6 +289,10 @@ const exercises = (() => {
     "press banca": "bench",
     "press de banca con barra": "bench",
     plancha: "plank",
+    "rueda abdominal": "rollout",
+    "roll out": "rollout",
+    rollout: "rollout",
+    "ab wheel": "rollout",
     "saltar la soga": "rope",
     "saltar la cuerda": "rope",
     flexiones: "push",
@@ -826,6 +832,21 @@ const exercises = (() => {
     );
   }
   function machineFrame(id, t, female) {
+    if (id === "rollout") {
+      const knee = [41, 132], hip = polar(knee, 30, [-102, -62, -28][t]);
+      const shoulder = polar(hip, 38, [-15, -11, -12][t]);
+      const head = polar(shoulder, 17, -25);
+      // Mantener las rodillas fijas y el eje a un radio del piso.
+      const dy = 129 - shoulder[1];
+      const axle = [shoulder[0] + Math.sqrt(40 ** 2 - dy ** 2), 129];
+      const elbow = shift(shoulder, (axle[0] - shoulder[0]) / 2, dy / 2);
+      return line([[6, 139], [56, 139]], aqua, 3) +
+        leg(hip, knee, [13, 127], [7, 135]) +
+        torso(head, shoulder, hip, female, [3, 6]) +
+        dot(axle, 10) + dot(axle, 7, aqua) +
+        line([axle, polar(axle, 7, axle[0] * 18 / Math.PI)], navy, 2) +
+        arm(shoulder, elbow, axle) + dot(axle, 2);
+    }
     switch (id) {
       case "bike":
       case "bikeUp":

@@ -2390,6 +2390,7 @@ const equipmentGroups = {
   Poleas: ["Polea alta", "Polea baja"],
   "Barras y pesos": ["Barra", "Barra fija", "Mancuernas", "Pesa rusa"],
   Accesorios: [
+    "Rueda abdominal",
     "Elásticos",
     "Balón medicinal (bola pesada)",
     "Soga para saltar",
