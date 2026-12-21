@@ -276,7 +276,7 @@ function welcomeScreen() {
         <p>Accedé a tus planes, turnos y progreso.</p>
         ${btn("phone","Ingresar con celular","smartphone","primary")}
         ${btn("signup","Registrarme","user-plus","outline")}
-        ${btn("login",cloud ? "Acceso del administrador" : "Acceso con clave de MIT","key-round","soft")}
+        ${cloud ? "" : btn("login","Acceso con clave de MIT","key-round","soft")}
         <div class="accessLinks">${btn("explore","Ver demo","play","link")}${btn("installHelp","Instalar MIT","download","link")}</div>
         ${btn("privacyInfo","Privacidad y datos","shield","link")}
       </div>
@@ -315,18 +315,6 @@ async function exchange(url, options) {
   } finally {
     clearTimeout(timeout);
   }
-}
-async function staffAccess(value) {
-  const password = value.trim();
-  if (!cloud || password.length >= 32) return password;
-  if (password.length < 10) throw Error("Revisá la clave de MIT.");
-  const utf8 = new TextEncoder();
-  const material = await crypto.subtle.importKey("raw", utf8.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({
-    name: "PBKDF2", hash: "SHA-256", iterations: 600000,
-    salt: utf8.encode("MIT-staff-v1:" + cloud.content)
-  }, material, 256);
-  return Array.from(new Uint8Array(bits), n => n.toString(16).padStart(2, "0")).join("");
 }
 async function request(body = {}, auth = key) {
   if (publicDemo) throw Error("Demo sin conexión al servidor");
@@ -603,7 +591,7 @@ function accessPhone(mode = "signin", phone = "") {
       ? field("Nombre y apellido", "name", "", "text", 'autocomplete="name"')
       : "") +
       phoneInput(phone) +
-      (login && cloud ? "<small>Alumnos y entrenador. Usá tu celular con código de área y tu clave.</small>" : "<small>Incluí el código de país y de área.</small>") +
+      (login && cloud ? "<small>Alumnos, entrenador y administrador. Usá tu celular con código de área y tu clave.</small>" : "<small>Incluí el código de país y de área.</small>") +
       (pin
         ? `<p>Usá el código de un solo uso del entrenador para acceder a tu ficha y definir una nueva clave.</p>${field("Código del entrenador", "pin", "", "text", 'autocomplete="one-time-code" autocapitalize="none"')}`
         : "") +
@@ -3093,7 +3081,8 @@ async function act(action, el) {
         "Acceso con clave de MIT",
         field("Clave personal", "key", "", "password", 'autocomplete="current-password" autocapitalize="none"'),
         async (d) => {
-          const token = await staffAccess(d.key);
+          const token = d.key.trim();
+          if (cloud && token.length < 32) throw Error("Ingresá con tu celular y clave.");
           state = await request({}, token);
           studentPanel = isTrainer();
           focusGroup = "";
