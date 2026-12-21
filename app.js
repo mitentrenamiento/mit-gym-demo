@@ -2714,6 +2714,35 @@ function setFields(m) {
  }).join("")}</div>`;
 }
 const hydration = `<aside class="hydration">${icon("droplet")}<span><strong>Recordá hidratarte</strong> antes, durante y después del entrenamiento.</span></aside>`;
+let restAudio;
+function prepareRestAudio() {
+  // Los navegadores móviles requieren un gesto para habilitar el audio.
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    restAudio ??= new Audio();
+    if (restAudio.state !== "running") restAudio.resume().catch(() => {});
+  } catch {}
+}
+function signalRestEnd() {
+  try { navigator.vibrate?.([140, 110, 140]); } catch {}
+  const audio = restAudio;
+  if (!audio || audio.state !== "running") return;
+  try {
+    const start = audio.currentTime;
+    for (const t of [start, start + 0.26]) {
+      const tone = audio.createOscillator();
+      const volume = audio.createGain();
+      tone.frequency.value = 880;
+      volume.gain.setValueAtTime(0, t);
+      volume.gain.linearRampToValueAtTime(0.18, t + 0.01);
+      volume.gain.linearRampToValueAtTime(0, t + 0.16);
+      tone.connect(volume).connect(audio.destination);
+      tone.start(t);
+      tone.stop(t + 0.17);
+    }
+  } catch {}
+}
 const restBar = `<div class="restBar">
  <select aria-label="Duración del descanso">${[15, 30, 45, 60, 90, 120, 150, 180, 240, 300].map((n) => `<option value="${n}" ${n === 60 ? "selected" : ""}>${n} s</option>`).join("")}</select>
  <output aria-label="Descanso" aria-live="off"></output>
@@ -2866,13 +2895,15 @@ function openWorkout(plan) {
         "No se pudo guardar el avance en el dispositivo.";
     }
   }
-  function tick() {
+  if (end > Date.now()) prepareRestAudio();
+  function tick(notify = true) {
     if (end) {
       left = Math.max(0, end - Date.now());
       if (!left) {
         end = 0;
         persist();
         clock.setAttribute("aria-live", "polite");
+        if (notify) signalRestEnd();
       }
     }
     const s = Math.ceil(left / 1000);
@@ -2889,6 +2920,7 @@ function openWorkout(plan) {
     bar.classList.toggle("restDone", !s);
   }
   function reset(start) {
+    if (start) prepareRestAudio();
     left = +select.value * 1000;
     end = start ? Date.now() + left : 0;
     clock.setAttribute("aria-live", "off");
@@ -2899,7 +2931,10 @@ function openWorkout(plan) {
     if (end) {
       tick();
       end = 0;
-    } else end = Date.now() + (left || +select.value * 1000);
+    } else {
+      prepareRestAudio();
+      end = Date.now() + (left || +select.value * 1000);
+    }
     tick();
     persist();
   };
@@ -2925,7 +2960,7 @@ function openWorkout(plan) {
     }
     persist();
   };
-  tick();
+  tick(false); // No avisar por un descanso que venció antes de reabrir el plan.
   const timer = setInterval(() => {
     if (!modal.open || !bar.isConnected) clearInterval(timer);
     else tick();
