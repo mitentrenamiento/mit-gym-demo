@@ -2532,8 +2532,9 @@ function moveFields(m) {
   const extras = (state.equipment ?? []).filter((x) => !inventory.includes(x));
   const group = catalog.filter((x) => !muscle || x.muscles.includes(muscle));
   const list = group.filter((x) => !equipment || x.equipment === equipment);
-  const alternatives = equipment && muscle
-    ? catalog.filter(x => x.equipment === equipment && !list.includes(x)) : [];
+  // Conservar los valores guardados, incluso si el catálogo cambió.
+  const references = illustration && !list.includes(illustration)
+    ? [...list, illustration] : list;
   const preset =
     illustration && list.includes(illustration) && m.name === illustration.name;
   const other =
@@ -2556,8 +2557,8 @@ function moveFields(m) {
       "equipment",
       [
         ...group.map((x) => x.equipment),
-        ...catalog.map((x) => x.equipment),
-        ...extras,
+        ...(!muscle || muscle === "Otro" ? extras : []),
+        ...(equipment && !other ? [equipment] : []),
         "Otro material",
       ],
       other ? "Otro material" : equipment,
@@ -2570,11 +2571,11 @@ function moveFields(m) {
           equipment === "Otro material" ? "" : equipment,
         )
       : "") +
-    `<label>Ejercicio<select name="preset">${guideOptions(list, preset ? illustration.id : "", "Personalizado")}${alternatives.length ? '<optgroup label="Otros músculos en esta máquina">'+alternatives.map(x=>`<option value="${x.id}">${x.name} · ${x.muscle}</option>`).join("")+'</optgroup>' : ""}</select></label>` +
+    `<label>Ejercicio<select name="preset">${guideOptions(list, preset ? illustration.id : "", "Personalizado")}</select></label>` +
     (preset
       ? ""
       : field("Nombre del ejercicio", "name", m.name) +
-        `<label>Imagen de referencia<select name="reference">${guideOptions(catalog, illustration?.id, "Automática si coincide el nombre")}</select></label>`) +
+        `<label>Imagen de referencia<select name="reference">${guideOptions(references, illustration?.id, "Automática si coincide el nombre")}</select></label>`) +
     `<div class="preview">${guide(illustration, femaleFigure())}</div>`
   );
 }
