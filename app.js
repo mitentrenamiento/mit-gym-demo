@@ -276,7 +276,7 @@ function welcomeScreen() {
         <p>Accedé a tus planes, turnos y progreso.</p>
         ${btn("phone","Ingresar con celular","smartphone","primary")}
         ${btn("signup","Registrarme","user-plus","outline")}
-        ${btn("login","Acceso del personal","key-round","soft")}
+        ${btn("login",cloud ? "Acceso del administrador" : "Acceso con clave de MIT","key-round","soft")}
         <div class="accessLinks">${btn("explore","Ver demo","play","link")}${btn("installHelp","Instalar MIT","download","link")}</div>
         ${btn("privacyInfo","Privacidad y datos","shield","link")}
       </div>
@@ -400,7 +400,8 @@ function enterSession(token, result) {
   chooseMetric(result.people[0]);
   key = token;
   state = result;
-  studentPanel = false;
+  studentPanel = isTrainer();
+  focusGroup = "";
   planIndex = 0;
   page = 0;
   selected = null;
@@ -602,7 +603,7 @@ function accessPhone(mode = "signin", phone = "") {
       ? field("Nombre y apellido", "name", "", "text", 'autocomplete="name"')
       : "") +
       phoneInput(phone) +
-      "<small>Incluí el código de país y de área.</small>" +
+      (login && cloud ? "<small>Alumnos y entrenador. Usá tu celular con código de área y tu clave.</small>" : "<small>Incluí el código de país y de área.</small>") +
       (pin
         ? `<p>Usá el código de un solo uso del entrenador para acceder a tu ficha y definir una nueva clave.</p>${field("Código del entrenador", "pin", "", "text", 'autocomplete="one-time-code" autocapitalize="none"')}`
         : "") +
@@ -614,7 +615,7 @@ function accessPhone(mode = "signin", phone = "") {
         login ? "Clave" : "Elegí una clave de al menos 10 caracteres",
       ) +
       (login
-        ? `${btn("recover", "Recuperar acceso", "key-round", "soft")}${btn("signup", "Registrarme", "smartphone", "outline")}${Object.keys(localStorage).some((k) => k.startsWith(sessionKey + ":device:")) ? btn("legacy", "Antes entraba sin clave", "key-round", "outline") : ""}`
+        ? `${btn("recover", "Recuperar acceso", "key-round", "soft")}${cloud ? btn("legacyKey", "Tengo una clave larga de MIT", "key-round", "link") : ""}${btn("signup", "Registrarme", "smartphone", "outline")}${Object.keys(localStorage).some((k) => k.startsWith(sessionKey + ":device:")) ? btn("legacy", "Antes entraba sin clave", "key-round", "outline") : ""}`
         : passwordField("repeat", "Repetí la clave") +
           (signup
             ? `<details class="privacyText"><summary>Leer aviso de privacidad</summary>${privacyText()}</details><label class="accept"><input name="consent" type="checkbox" required value="mit-v1">Acepto el tratamiento de mis datos para gestionar mi cuenta y mi entrenamiento según el aviso de privacidad.</label>` + btn("activate", "Ya tengo un código", "key-round", "soft")
@@ -663,7 +664,7 @@ function accessPhone(mode = "signin", phone = "") {
         }
         throw err;
       }
-      if (result.coach || result.people[0]?.phone !== n)
+      if (result.coach ? !login : result.people[0]?.phone !== n)
         throw Error("Revisá el número.");
       enterSession(session, result);
     },
@@ -2339,9 +2340,9 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("welcome","Volver al inicio","arrow-left","link")}${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${switcher || btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("welcome","Volver al inicio","arrow-left","link")}${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${cloud ? "" : btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${switcher || btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${consultation()?`<section class="modeInfo">Membresía · ${memberLabel(person)}. Podés consultar tu historial y cuotas. Para volver, hablá con el entrenador.</section>`:""}${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${gymContact()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
-<footer>${btn("installHelp","Instalar MIT","smartphone","link")}${btn("privacyInfo","Privacidad","shield","link")}${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
+<footer>${btn("installHelp","Instalar MIT","smartphone","link")}${btn("privacyInfo","Privacidad","shield","link")}${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("phone", "Ingresar con celular", "smartphone")}</footer></main>`;
   syncNotices();
   if (page === 7 && state.coach) filterFees();
   lucide.createIcons();
@@ -3061,7 +3062,7 @@ async function act(action, el) {
           : state.coach
             ? "Entrenador"
             : person.name,
-        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${btn("privacyInfo","Privacidad y datos","shield","soft")}${btn("installHelp","Instalar MIT","smartphone","soft")}${!state.coach && !consultation() ? btn("profile", "Mi ficha", "clipboard-list", "soft") : ""}${key && !state.coach && person?.phone ? btn("forget", "Desvincular este celular", "smartphone", "outline") : ""}${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : btn("login", "Acceso con clave de MIT", "key-round", "primary")}`,
+        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${btn("privacyInfo","Privacidad y datos","shield","soft")}${btn("installHelp","Instalar MIT","smartphone","soft")}${!state.coach && !consultation() ? btn("profile", "Mi ficha", "clipboard-list", "soft") : ""}${key && !state.coach && person?.phone ? btn("forget", "Desvincular este celular", "smartphone", "outline") : ""}${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : cloud ? btn("phone","Ingresar con celular","smartphone","primary") : btn("login", "Acceso con clave de MIT", "key-round", "primary")}`,
       );
     case "phone":
       return accessPhone();
@@ -3083,6 +3084,9 @@ async function act(action, el) {
       return enroll(true);
     case "forget":
       return confirmBlock(true);
+    case "legacyKey":
+      modal.close();
+      return act("login");
     case "login":
       if (publicDemo) return;
       return popup(
