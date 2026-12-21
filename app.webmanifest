@@ -7,7 +7,7 @@
   "lang":"es-AR",
   "description":"Planes, evolución, horarios y avisos de MIT Entrenamiento y Salud.",
   "display": "standalone",
-  "background_color": "#f1f5f7",
+  "background_color": "#032f46",
   "theme_color": "#032f46",
   "icons": [
     { "src": "192.png", "sizes": "192x192", "type": "image/png" },

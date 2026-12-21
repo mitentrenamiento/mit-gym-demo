@@ -2389,22 +2389,25 @@ footer {flex-wrap:wrap;}
 
 .gateway,.splash {
   min-height:100vh; min-height:100dvh; display:grid;
-  background:white;
+  background:var(--brand);
+  color:white;
 }
+body:has(.gateway),body:has(.splash) {background:var(--brand)}
 .splash {
   place-content:center; justify-items:center; gap:24px;
-  color:#466579; font-size:14px;
+  color:#d6e6ee; font-size:14px;
 }
 .splash img {width:172px}
-.splash span {width:36px;height:36px;border:3px solid #dfe9ef;border-top-color:#032f46;border-radius:50%}
+.splash span {width:36px;height:36px;border:3px solid #ffffff40;border-top-color:white;border-radius:50%}
 @media(prefers-reduced-motion:no-preference) {
   .splash span {animation:mitSpin .85s linear infinite}
 }
 @keyframes mitSpin {to{transform:rotate(1turn)}}
 .gateway {grid-template-columns: 54% 46%}
-.gymPhoto img, .splash img, .entry img {
-  /* Fundir los grises claros del JPG con el fondo blanco. */
-  filter: brightness(1.16);
+.entry img {filter:brightness(1.16)}
+.gymPhoto img, .splash img {
+  filter:grayscale(1) invert(1) contrast(1.8);
+  mix-blend-mode:screen;
   display:block;
 }
 .gymPhoto {
@@ -2412,13 +2415,16 @@ footer {flex-wrap:wrap;}
 }
 .gymPhoto img {width:min(65%,420px)}
 .accessBody .primary svg {fill:none}
-.accessBox {display:grid;place-items:center;padding:32px 24px calc(20px + env(safe-area-inset-bottom));background:white}
+.accessBox {display:grid;place-items:center;padding:32px 24px calc(20px + env(safe-area-inset-bottom))}
 .accessBody {width:min(100%,360px);text-align:center}
 .accessBody h1 {margin:0;font:700 40px/1.12 Barlow,sans-serif}
-.accessBody p {margin:10px 0 27px;color:#526c7b}
+.accessBody p {margin:10px 0 27px;color:#d6e6ee}
+.accessBody .primary {background:white;color:var(--brand)}
+.accessBody .outline {background:transparent;color:white;border:1px solid #99b9c9}
+.accessBody .link {color:#e2eff6}
 .accessBody>button {width:100%;min-height:50px;margin:0 0 12px;font-size:15px}
-.accessBody>button.link {margin:0; min-height:40px;font-size:12px;color:#506775}
-.accessLinks {margin:12px 0 4px; display:flex;justify-content:space-evenly;border-top:1px solid #dce5ea;padding-top:13px}
+.accessBody>button.link {margin:0; min-height:40px;font-size:12px;color:#c0d8e4}
+.accessLinks {margin:12px 0 4px; display:flex;justify-content:space-evenly;border-top:1px solid #ffffff38;padding-top:13px}
 .accessLinks button {min-height:42px}
 @media(max-width:760px) {
   .gateway {grid-template-columns:100%;align-content:center}

@@ -1,4 +1,4 @@
-const name = "mit-41";
+const name = "mit-42";
 const files = [
   "./",
   "./index.html",
@@ -8,6 +8,7 @@ const files = [
   "./pilot.js",
   "./exercises.js",
   "./style.css",
+  "./style.css?v=42",
   "./gym.jpg",
   "./mit.jpg",
   "./180.png",
@@ -35,7 +36,8 @@ self.addEventListener("install", (e) => {
               }),
           ),
         ),
-      ),
+      )
+      .then(() => self.skipWaiting()),
   );
 });
 self.addEventListener("activate", (e) => {
