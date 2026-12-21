@@ -2355,8 +2355,12 @@ function popup(title, body, submit, saveLabel = "Guardar") {
 
   modal.scrollTop = 0;
 }
-const field = (label, name, v = "", type = "text", attr = "") =>
-  `<label>${label}<input required name="${name}" type="${type}" value="${esc(v)}" maxlength="70" ${attr}></label>`;
+const field = (label, name, v = "", type = "text", attr = "") => {
+  const input = `<input required name="${name}" type="${type}" value="${esc(v)}" maxlength="70" ${attr}>`;
+  if (type !== "password") return `<label>${label}${input}</label>`;
+  return `<div class="passwordField"><label>${label}${input}</label>
+    <button type="button" data-act="togglePassword" aria-label="Mostrar clave">${icon("eye")}${icon("eye-off")}</button></div>`;
+};
 const number = (label, name, v, min = 1) =>
   field(label, name, v, "number", `min="${min}" max="999"`);
 const remove = (act, id) =>
@@ -2954,6 +2958,14 @@ function update(collection, item, id) {
 }
 const collectionList = (k) => state[k] || person[k];
 async function act(action, el) {
+  if (action === "togglePassword") {
+    const input = el.parentElement.querySelector("input");
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    el.setAttribute("aria-label", show ? "Ocultar clave" : "Mostrar clave");
+    el.classList.toggle("revealed", show);
+    return;
+  }
   let [a, id] = action.split(":"),
     p = person?.plans.find((x) => x.id === id),
     c = state.classes.find((x) => x.id === id),

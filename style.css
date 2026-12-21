@@ -519,6 +519,24 @@ form .head {
 form button {
   display: flex;
 }
+.passwordField { position: relative; }
+.passwordField label { margin: 0; }
+.passwordField input { padding-right: 52px; min-height: 46px; }
+.passwordField input::-ms-reveal { display: none; }
+.passwordField button {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 46px;
+  height: 44px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  color: #043149;
+  background: transparent;
+}
+.passwordField button:not(.revealed) svg:last-child,
+.passwordField button.revealed svg:first-child { display: none; }
 form .primary {
   width: 100%;
   margin-bottom: 0;
