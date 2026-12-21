@@ -9,7 +9,12 @@ const exercises = (() => {
     cable = "Polea",
     kb = "Pesa rusa";
   const hipMuscles = ["Glúteos", "Isquiotibiales"];
+  const lungeMuscles = ["Cuádriceps", "Glúteos"];
   const targets = {
+    lunge: lungeMuscles,
+    lungeDB: lungeMuscles,
+    lungeKB: lungeMuscles,
+    lungeBar: lungeMuscles,
     hipThrust: hipMuscles,
     hipBall: hipMuscles,
     hipBody: hipMuscles,
@@ -53,6 +58,11 @@ const exercises = (() => {
   };
   const shrugCue = "Elevá los hombros hacia las orejas con los brazos extendidos y bajá despacio.";
   const cues = {
+    lunge: "Avanzá un paso, bajá la rodilla de atrás y subí para dar el siguiente paso con la otra pierna.",
+    lungeDB: "Con una mancuerna a cada lado, avanzá alternando las piernas y bajá la rodilla de atrás en cada paso.",
+    lungeKB: "Sostené la pesa rusa junto al pecho con ambas manos. Avanzá alternando las piernas en cada estocada.",
+    lungeBar: "Con la barra apoyada en la espalda alta, avanzá un paso, bajá y volvé a subir para cambiar de pierna.",
+    russianTwist: "Sentate con las rodillas flexionadas y los pies apoyados. Girá el torso y llevá el balón de un lado al otro de la cadera.",
     shrugDB: shrugCue,
     shrugBar: shrugCue,
     hipThrust: "Apoyá la espalda alta en el banco y los pies en la plataforma. Elevá la cadera con la barra sobre la pelvis.",
@@ -156,6 +166,10 @@ const exercises = (() => {
     ["squat", "Cuádriceps", bar, "Sentadilla con barra", "squat"],
     ["free", "Cuádriceps", body, "Sentadilla", "squat"],
     ["goblet", "Cuádriceps", kb, "Sentadilla goblet", "squat"],
+    ["lunge", "Cuádriceps", body, "Estocadas caminando", "lunge"],
+    ["lungeDB", "Cuádriceps", db, "Estocadas caminando con mancuernas", "lunge"],
+    ["lungeKB", "Cuádriceps", kb, "Estocadas caminando con pesa rusa", "lunge"],
+    ["lungeBar", "Cuádriceps", bar, "Estocadas caminando con barra", "lunge"],
     ["front", "Cuádriceps", db, "Sentadilla con mancuernas", "squat"],
     ["legpress", "Cuádriceps", "Prensa de piernas", "Prensa", "legpress"],
     [
@@ -199,6 +213,7 @@ const exercises = (() => {
     ["rollout", "Abdomen", "Rueda abdominal", "Roll out de rodillas", "rollout"],
     ["crunch", "Abdomen", body, "Crunch abdominal", "crunch"],
     ["crunchBall", "Abdomen", ball, "Crunch con balón medicinal", "crunch"],
+    ["russianTwist", "Abdomen", ball, "Giro ruso con balón medicinal", "russianTwist"],
     ["rope", "Cuerpo completo", "Soga para saltar", "Saltos con soga", "rope"],
     [
       "thruster",
@@ -321,6 +336,13 @@ const exercises = (() => {
     gear,
   }));
   const aliases = {
+    "zancadas caminando": "lunge",
+    "zancadas caminando con mancuernas": "lungeDB",
+    "zancadas caminando con pesa rusa": "lungeKB",
+    "zancadas caminando con barra": "lungeBar",
+    "giro ruso": "russianTwist",
+    "giros rusos con balón medicinal": "russianTwist",
+    "giro ruso con bola pesada": "russianTwist",
     "encogimientos con mancuernas": "shrugDB",
     "encogimientos con barra": "shrugBar",
     "hip thrust": "hipThrust",
@@ -915,8 +937,48 @@ const exercises = (() => {
         return cableMachine(id, t, female);
     }
   }
+  function walkingLunge(gear, female, mid, end) {
+    // La cámara acompaña el avance. El color identifica la pierna que adelanta.
+    const hip = mid ? [80, 76] : [77, 99];
+    const shoulder = shift(hip, 4, -39);
+    const forward = mid
+      ? leg(hip, [85, 105], [85, 134], [97, 135], far)
+      : leg(hip, [110, 101], [108, 134], [121, 135], end ? navy : far);
+    const rear = mid
+      ? leg(hip, [78, 105], [74, 134], [86, 135])
+      : leg(hip, [68, 129], [36, 124], [42, 135], end ? far : navy);
+    const wrist = gear === db ? shift(shoulder, -6, 45)
+      : gear === bar ? shift(shoulder, -6, -2)
+      : shift(shoulder, 19, -2);
+    const elbow = gear === db ? shift(shoulder, -3, 23) : shift(shoulder, 10, 20);
+    const other = shift(wrist, 20, -1);
+    return (end ? rear + forward : forward + rear) +
+      (gear === db ? arm(shoulder, shift(shoulder, 12, 22), other) + weight(other, db) : "") +
+      torso(shift(shoulder, 3, -18), shoulder, hip, female) +
+      arm(shoulder, elbow, wrist) + weight(wrist, gear);
+  }
+  function russianTwist(side, female) {
+    // La pelvis y los talones quedan fijos durante los dos giros.
+    const center = [80 + side * 41, side ? 115 : 89];
+    const upperBody = side
+      ? torso([80 + side * 13, 58], [80 + side * 8, 76], [80, 115], female, [side * 5, 4])
+      : frontTorso(81, female);
+    let legs = "", arms = "", hands = "";
+    for (const d of [-1, 1]) {
+      const x = 80 + 13 * d;
+      legs += leg([80 + d * 6, 115], [x, 101], [x, 134], [x + d * 6, 134]);
+      const shoulder = side ? [80 + side * 8 + d * 7, 76 + d * side * 3] : [x, 81];
+      const elbow = side ? [80 + side * 20 + d * 11, 96] : [80 + 26 * d, 97];
+      const hand = shift(center, 10 * d, -3);
+      arms += arm(shoulder, elbow, hand);
+      hands += dot(hand, 4, skin);
+    }
+    return upperBody + legs + arms + weight(center, ball) + hands;
+  }
   function frame(item, end, female, mid = false) {
     const { id, pose, gear } = item;
+    if (pose === "russianTwist") return russianTwist(mid ? 0 : end ? 1 : -1, female);
+    if (pose === "lunge") return walkingLunge(gear, female, mid, end);
     const machine = machineFrame(item, mid ? 1 : end ? 2 : 0, female);
     if (machine) return machine;
     let head = [70, 26],
@@ -1363,7 +1425,7 @@ const exercises = (() => {
   }
   // El encuadre abarca la repetición completa para evitar saltos entre poses.
   const cropTop = { bench: 15, push: 49, plank: 64, row: 23, bridge: 67,
-    crunch: 51, hipThrust: 41, rollout: 42, seated: 6, kick: 9 };
+    crunch: 51, russianTwist: 33, hipThrust: 41, rollout: 42, seated: 6, kick: 9 };
   function viewBox({ pose }) {
     const top = cropTop[pose] ?? -9;
     return `-4 ${top} 168 ${148 - top}`;
