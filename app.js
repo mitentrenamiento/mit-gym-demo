@@ -463,9 +463,17 @@ function confirmBlock(self) {
     self ? "Confirmar desvinculación" : "Confirmar bloqueo",
   );
 }
+const gymAddress = "Falucho 168";
+function gymContact() {
+  if (state.coach) return "";
+  return `<div class="gymContact">
+    <span>${icon("map-pin")}${gymAddress}</span>
+    <a href="https://wa.me/5493576516969" target="_blank" rel="noopener noreferrer" aria-label="Contactar al gimnasio por WhatsApp">${icon("message-circle")}WhatsApp</a>
+  </div>`;
+}
 function privacyText() {
   return `<div class="privacyText">
-  <p><b>MIT Entrenamiento y Salud</b><br>Responsable: Esteban Nicolás Contreras<br>Falucho 1600<br><a href="mailto:mitentrenamiento@gmail.com">mitentrenamiento@gmail.com</a></p>
+  <p><b>MIT Entrenamiento y Salud</b><br>Responsable: Esteban Nicolás Contreras<br>${gymAddress}<br><a href="mailto:mitentrenamiento@gmail.com">mitentrenamiento@gmail.com</a></p>
   <p>Para crear tu cuenta necesitamos nombre, celular y clave. El número no se verifica por SMS. Usamos tus datos para administrar membresías, cuotas, reservas y asistencia. Sin esos datos no podemos darte acceso.</p>
   <p>La ficha incluye edad, sexo, peso, altura, objetivos y medidas opcionales para adaptar tus planes y seguir tu evolución. Podés consultar al entrenador antes de completarla. No incluyas diagnósticos ni información médica en texto libre.</p>
   <p>El entrenador accede a la ficha, la actividad y las aperturas de avisos. Administración accede a la actividad, planes, mediciones y cuotas. En Récords se comparte el alias, categoría y marca con los usuarios del gimnasio. Empezar una rutina registra asistencia, incluso sin turno.</p>
@@ -2332,7 +2340,7 @@ function render() {
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
 <main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("welcome","Volver al inicio","arrow-left","link")}${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${switcher || btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
-${consultation()?`<section class="modeInfo">Membresía · ${memberLabel(person)}. Podés consultar tu historial y cuotas. Para volver, hablá con el entrenador.</section>`:""}${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
+${consultation()?`<section class="modeInfo">Membresía · ${memberLabel(person)}. Podés consultar tu historial y cuotas. Para volver, hablá con el entrenador.</section>`:""}${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${gymContact()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${btn("installHelp","Instalar MIT","smartphone","link")}${btn("privacyInfo","Privacidad","shield","link")}${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("login", "Modo demo · Ingresar con clave", "key-round")}</footer></main>`;
   syncNotices();
   if (page === 7 && state.coach) filterFees();

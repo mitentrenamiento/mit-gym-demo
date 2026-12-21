@@ -193,6 +193,33 @@ h2 svg {
 .grid > div {
   min-width: 0;
 }
+.gymContact, .gymContact span, .gymContact a {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  font-size:14px;
+  font-weight:750;
+}
+.gymContact {
+  justify-content:space-between;
+  flex-wrap:wrap;
+  margin-bottom:20px;
+  padding:10px 12px 10px 16px;
+  background:white;
+  border:1px solid var(--border);
+  border-radius:16px;
+}
+.gymContact svg {width:18px; height:18px}
+.gymContact a {
+  justify-content:center;
+  min-height:44px;
+  padding:0 13px;
+  text-decoration:none;
+  background:#08744c;
+  color:white;
+  border-radius:11px;
+}
+.gymContact a:hover {background:#05583a}
 section,
 dialog {
   border: 1px solid var(--border);
