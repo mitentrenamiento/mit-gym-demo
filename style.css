@@ -2406,8 +2406,7 @@ body:has(.gateway),body:has(.splash) {background:var(--brand)}
 .gateway {grid-template-columns: 54% 46%}
 .entry img {filter:brightness(1.16)}
 .gymPhoto img, .splash img {
-  filter:grayscale(1) invert(1) contrast(1.8);
-  mix-blend-mode:screen;
+  height:auto;
   display:block;
 }
 .gymPhoto {
@@ -2417,9 +2416,16 @@ body:has(.gateway),body:has(.splash) {background:var(--brand)}
 .accessBody .primary svg {fill:none}
 .accessBox {display:grid;place-items:center;padding:32px 24px calc(20px + env(safe-area-inset-bottom))}
 .accessBody {width:min(100%,360px);text-align:center}
-.accessBody h1 {margin:0;font:700 40px/1.12 Barlow,sans-serif}
+.accessBody h1 {margin:0;font:40px/1.12 Barlow,sans-serif;letter-spacing:normal}
 .accessBody p {margin:10px 0 27px;color:#d6e6ee}
-.accessBody .primary {background:white;color:var(--brand)}
+.accessBody .primary {
+  appearance:none;
+  -webkit-appearance:none;
+  background:#fff;
+  color:#032f46;
+  -webkit-text-fill-color:currentColor;
+}
+.accessBody .primary:active {background:#e3f2f8}
 .accessBody .outline {background:transparent;color:white;border:1px solid #99b9c9}
 .accessBody .link {color:#e2eff6}
 .accessBody>button {width:100%;min-height:50px;margin:0 0 12px;font-size:15px}

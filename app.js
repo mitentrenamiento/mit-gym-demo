@@ -1,4 +1,4 @@
-const appBuild = "mit-53-4e192241a953";
+const appBuild = "mit-54-b59d54b95d3a";
 const $ = (s) => document.querySelector(s),
   modal = $("dialog"),
   uid = () => crypto.randomUUID();
@@ -275,7 +275,7 @@ function updateButton() {
 }
 function welcomeScreen() {
   $("#root").innerHTML = `<div class="gateway">
-    <div class="gymPhoto"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></div>
+    <div class="gymPhoto"><img src="mit-white.svg" alt="MIT Entrenamiento y Salud"></div>
     <div class="accessBox">
       <div class="accessBody">
         <h1>Ingresá a MIT</h1>
@@ -293,7 +293,7 @@ function welcomeScreen() {
 }
 function loading() {
   if (!networkIssue) {
-    $("#root").innerHTML = '<div class="splash" role="status"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"><span></span>Comprobando tu sesión…</div>';
+    $("#root").innerHTML = '<div class="splash" role="status"><img src="mit-white.svg" alt="MIT Entrenamiento y Salud"><span></span>Comprobando tu sesión…</div>';
     return;
   }
   $("#root").innerHTML =
@@ -713,7 +713,8 @@ function accessPhone(mode = "signin", phone = "") {
         }
         throw err;
       }
-      if (result.coach ? !login : result.people[0]?.phone !== n)
+      // Las fichas anteriores pueden conservar el celular sin prefijo de país.
+      if (result.coach ? !login : pilot.phone(result.people[0]?.phone) !== n)
         throw Error("Revisá el número.");
       enterSession(session, result);
     },
