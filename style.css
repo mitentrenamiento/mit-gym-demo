@@ -98,9 +98,9 @@ h2 svg {
   color: var(--brand);
 }
 .brand img {
-  filter: contrast(1.18);
-  height: 94px;
+  height: 84px;
   width: auto;
+  display: block;
 }
 nav {
   height: 100%;
@@ -1291,7 +1291,7 @@ html[data-demo] footer {
     justify-content: space-between;
   }
   .brand img {
-    height: 82px;
+    height: 73px;
   }
   nav button {
     color: #bdd0db;
@@ -2404,7 +2404,6 @@ body:has(.gateway),body:has(.splash) {background:var(--brand)}
 }
 @keyframes mitSpin {to{transform:rotate(1turn)}}
 .gateway {grid-template-columns: 54% 46%}
-.entry img {filter:brightness(1.16)}
 .gymPhoto img, .splash img {
   height:auto;
   display:block;

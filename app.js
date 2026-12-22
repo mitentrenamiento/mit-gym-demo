@@ -1,4 +1,4 @@
-const appBuild = "mit-54-b59d54b95d3a";
+const appBuild = "mit-55-1549c0a64c63";
 const $ = (s) => document.querySelector(s),
   modal = $("dialog"),
   uid = () => crypto.randomUUID();
@@ -297,7 +297,7 @@ function loading() {
     return;
   }
   $("#root").innerHTML =
-    `<main class="entry"><section><img src="mit.jpg" alt="MIT Entrenamiento y Salud"><h2>${networkIssue ? "No pudimos abrir tu cuenta" : "Abriendo tu cuenta…"}</h2><p>${networkIssue ? "Tu sesión sigue guardada en este dispositivo. Volvé a intentar cuando tengas señal." : "Estamos consultando los datos del gimnasio."}</p>${networkIssue ? btn("retry", "Reintentar", "refresh-cw", "primary") : ""}${networkIssue ? btn("logout", "Cerrar sesión", "log-out", "link") : ""}</section></main>`;
+    `<main class="entry"><section><img src="mit-blue.svg" alt="MIT Entrenamiento y Salud"><h2>${networkIssue ? "No pudimos abrir tu cuenta" : "Abriendo tu cuenta…"}</h2><p>${networkIssue ? "Tu sesión sigue guardada en este dispositivo. Volvé a intentar cuando tengas señal." : "Estamos consultando los datos del gimnasio."}</p>${networkIssue ? btn("retry", "Reintentar", "refresh-cw", "primary") : ""}${networkIssue ? btn("logout", "Cerrar sesión", "log-out", "link") : ""}</section></main>`;
   lucide.createIcons();
 }
 async function exchange(url, options) {
@@ -2438,7 +2438,7 @@ function render() {
   const plans = () =>
     `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") + btn("restoreStudent","Recuperar acceso","key-round","soft") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small><small>${p.minutes} min · ${p.items?.length ?? p.itemCount} ejercicio${(p.items?.length ?? p.itemCount) === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self && !consultation() ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
-    `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && (feeReminder()?.unread || (!state.coach && state.news.some((n) => !person.read.includes(n.id)))) ? '<i class="new"></i>' : ""}${btn(
+    `<header><div><button class="brand" data-act="go:0"><img src="mit-blue.svg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && (feeReminder()?.unread || (!state.coach && state.news.some((n) => !person.read.includes(n.id)))) ? '<i class="new"></i>' : ""}${btn(
       "account",
       `<b>${esc(
         name

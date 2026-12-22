@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 886" width="1220" height="886" fill="#032f46">
+  <title>MIT Entrenamiento y Salud</title>
+  <g transform="translate(-49 -55)">
+    <path d="M265 160h40v136h-40zM322 122h41v212h-41zM379 91h41v272h-41zM899 91h40v272h-40zM956 122h41v212h-41zM1013 160h41v136h-41z"/>
+    <path d="M434 206h91l49-130h34l53 188 41-120h32l27 62h123v43H735l-12-27-47 131h-32l-56-193-33 89H434z"/>
+    <path d="M69 508h148l131 189 131-189h145v274h-93V580L392 782h-88L164 580v202H69zM699 507h94v274h-94zM866 507h381v80h-144v195h-95V587H866z"/>
+    <g fill="none" stroke="#032f46" stroke-width="7" stroke-linejoin="miter" transform="translate(0 864)">
+      <path d="M101 0H68v51h33M68 25h30M123 54V0h3l34 51h3V-3M184 0h44m-22 0v54M251 54V0h14q16 0 16 14t-16 14h-14m17 0 16 26"/>
+      <path d="M342 0h-33v51h33m-33-26h30M364 54V0h3l34 51h3V-3M427 54l19-54h5l19 54m-36-19h29M495 54V0h4l20 51h2l20-51h4v54M573-3v57"/>
+      <path d="M634 0h-32v51h32m-32-26h29M657 54V0h3l33 51h3V-3M718 0h44m-22 0v54M875-3l21 32 21-32m-21 32v25"/>
+      <ellipse cx="801" cy="25.5" rx="23" ry="26"/>
+      <path d="M1003 10C997-6 970-4 970 11c0 17 34 10 34 28 0 16-29 18-36 1M1025 54l19-54h5l19 54m-36-19h29M1092-3v54h31M1144-3v35c0 26 38 26 38 0V-3M1211 0h13q25 0 25 25t-25 26h-13z"/>
+    </g>
+  </g>
+</svg>
