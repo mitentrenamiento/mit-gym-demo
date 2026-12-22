@@ -316,8 +316,36 @@ async function exchange(url, options) {
     clearTimeout(timeout);
   }
 }
+// Sólo se reutilizan datos de la sesión que hizo la consulta.
+function applySync(base, { delta, removed, tags, ...fields }) {
+  const people = new Map((base?.people || []).map(p => [p.id, p]));
+  const known = { ...base?.tags, ...tags };
+  for (const id of removed) {
+    people.delete(id);
+    delete known[id];
+  }
+  for (const p of delta) {
+    const attendance = {};
+    for (const [slot, visits] of Object.entries(p.attendance || {})) {
+      for (const visit of visits.split(",")) {
+        attendance[visit.slice(0, 10)] = {
+          time: visit.slice(10),
+          slot: slot === "-" ? null : slot,
+        };
+      }
+    }
+    people.set(p.id, { ...p, attendance });
+  }
+  return { ...base, ...fields, tags: known, people: [...people.values()] };
+}
 async function request(body = {}, auth = key) {
   if (publicDemo) throw Error("Demo sin conexión al servidor");
+  const base = cloud && auth && auth === key && state !== demo && state.stamp ? state : null;
+  const probe = base && !body.action && !body.sync;
+  const useTags = base && (!body.action || (body.rev != null && body.action !== "training_detail"));
+  const payload = probe
+    ? { sync: 1, probe: 1, stamp: base.stamp }
+    : { ...body, sync: 1, known: useTags ? base.tags : undefined };
   const { r, result } = cloud
     ? await exchange(cloud.content + "/rest/v1/rpc/mit_gym", {
         method: "POST",
@@ -325,7 +353,7 @@ async function request(body = {}, auth = key) {
           apikey: cloud.dataset.publishable,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ access_key: auth, payload: body }),
+        body: JSON.stringify({ access_key: auth, payload }),
         cache: "no-store",
         redirect: "error",
       })
@@ -361,6 +389,12 @@ async function request(body = {}, auth = key) {
         : "No se pudo completar la operación. Revisá los datos y la conexión.",
     );
   if (result.error) throw Error(result.error);
+  if (probe && result.same) return base;
+  if (probe && result.changed) {
+    if (auth !== key) throw Error("La sesión cambió.");
+    return request({ sync: 1 }, auth);
+  }
+  if (Array.isArray(result.delta)) return applySync(useTags ? base : null, result);
   return result;
 }
 const phoneInput = (phone = "") =>
@@ -682,8 +716,9 @@ function enroll(link = false) {
     "Generar código",
   );
 }
-function editProfile() {
+async function editProfile() {
   if (!person || state.admin || (state.coach && !managing())) return;
+  if (state.coach && person.detailTag && !(await loadDetail("card"))) return;
   const old = person.profile;
   popup(
     managing() ? "Ficha del alumno" : "Mi ficha",
@@ -1031,7 +1066,54 @@ function sourceLabel(l) {
     ? "Rutina" + (l.quantity ? " · " + pretty(l.quantity) + " " + l.unit : "")
     : "Manual";
 }
+// Los resúmenes de alumnos no sirven para guardar un plan. Antes de editar
+// cargamos todos los ejercicios de esa persona y comprobamos la revisión.
+async function loadDetail(part) {
+  const subject = person, token = key, current = state;
+  if (!subject?.detailTag || subject[part + "Loaded"]) return true;
+  const detail = await request({ action: "training_detail", part, id: subject.id, rev: current.rev }, token);
+  if (token !== key || current !== state || person !== subject || detail.id !== subject.id) return false;
+  if (part === "history") {
+    const workouts = {};
+    for (const [title, items, sessions] of detail.sessions) {
+      for (const [id, rows] of Object.entries(sessions)) workouts[id] = { title, items, rows };
+    }
+    Object.assign(subject, { workouts, logs: detail.logs, done: detail.done });
+  } else {
+    subject.plans = detail.plans;
+  }
+  if (subject !== state.personal) subject.profile = detail.profile;
+  subject[part + "Loaded"] = true;
+  return true;
+}
+let historyObserver;
+function showHistoryWhenVisible() {
+  historyObserver?.disconnect();
+  const target = document.querySelector("[data-history]");
+  if (!target) return;
+  const load = async () => {
+    if (!target.isConnected) return;
+    try {
+      const ready = await loadDetail("history");
+      if (!target.isConnected) return;
+      if (!ready) return render();
+      target.outerHTML = chart();
+      lucide.createIcons();
+    } catch {
+      if (target.isConnected) target.innerHTML = btn("reloadHistory", "Reintentar carga del historial", "refresh-cw", "soft");
+    }
+  };
+  if (page === 2 || !window.IntersectionObserver) return load();
+  historyObserver = new IntersectionObserver(([entry], observer) => {
+    if (!entry.isIntersecting) return;
+    observer.disconnect();
+    load();
+  });
+  historyObserver.observe(target);
+}
 function chart() {
+  if (person.detailTag && !person.historyLoaded)
+    return '<section data-history role="status">Cargando evolución…</section>';
   const lifts = workoutLifts();
   const options = [
     ...metrics,
@@ -2316,7 +2398,7 @@ function render() {
       ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", page < 6 && self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", page >= 6 || self ? "" : "chosen")}${btn("gym", "Gimnasio", "building-2", page === 6 ? "chosen" : "")}${btn("fees", "Cuotas", "wallet", page === 7 ? "chosen" : "")}</div>`
       : "";
   const plans = () =>
-    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small><small>${p.minutes} min · ${p.items.length} ejercicio${p.items.length === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self && !consultation() ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small><small>${p.minutes} min · ${p.items?.length ?? p.itemCount} ejercicio${(p.items?.length ?? p.itemCount) === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self && !consultation() ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
     `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && (feeReminder()?.unread || (!state.coach && state.news.some((n) => !person.read.includes(n.id)))) ? '<i class="new"></i>' : ""}${btn(
       "account",
@@ -2331,6 +2413,7 @@ function render() {
 <main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("welcome","Volver al inicio","arrow-left","link")}${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${cloud ? "" : btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${switcher || btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${consultation()?`<section class="modeInfo">Membresía · ${memberLabel(person)}. Podés consultar tu historial y cuotas. Para volver, hablá con el entrenador.</section>`:""}${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${gymContact()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${btn("installHelp","Instalar MIT","smartphone","link")}${btn("privacyInfo","Privacidad","shield","link")}${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("phone", "Ingresar con celular", "smartphone")}</footer></main>`;
+  showHistoryWhenVisible();
   syncNotices();
   if (page === 7 && state.coach) filterFees();
   lucide.createIcons();
@@ -3265,7 +3348,14 @@ async function act(action, el) {
         field("Nombre y apellido", "name", "", "text", 'pattern=".*\\S.*"'),
         (d) => save("add", d.name.trim()),
       );
+    case "reloadHistory":
+      await refresh();
+      return render();
     case "plan":
+      if (state.coach && managing() && person?.detailTag) {
+        if (!(await loadDetail("card"))) return;
+        p = person.plans.find(x => x.id === id);
+      }
       return popup(
         "Plan de entrenamiento",
         `<p class="owner">${managing() ? "Alumno · " + esc(person.name) : "Mi entrenamiento"}</p>` +
@@ -3300,7 +3390,13 @@ async function act(action, el) {
       lucide.createIcons();
       return;
     case "work":
-      return openWorkout(p);
+      if (person?.detailTag) {
+        if (managing() && !(await loadDetail("card"))) return;
+        if (person.done.includes(id + fees.today()) && !(await loadDetail("history"))) return;
+        p = person.plans.find(x => x.id === id);
+      }
+      if (p) return openWorkout(p);
+      return;
     case "goalMetric":
       metric = objectives[person.profile.goal][0];
       page = 2;
@@ -3557,8 +3653,13 @@ async function refresh() {
       await request({ action: "check_session" });
       return;
     }
-    let next = await request();
-    if (token !== key) return;
+    const before = state;
+    const next = await request();
+    if (token !== key || before !== state) return;
+    if (next === state) {
+      if (!page && reviewDay !== fees.today()) render();
+      return;
+    }
     const changedAttendance = next.rev === state.rev && next.people.some(
       (p, i) => JSON.stringify(p.attendance) !== JSON.stringify(state.people[i]?.attendance),
     );
@@ -3569,7 +3670,7 @@ async function refresh() {
         (p, i) => p.accessStatus !== state.people[i]?.accessStatus || JSON.stringify(p.read) !== JSON.stringify(state.people[i]?.read),
       );
     if (
-      (state.rev === undefined || next.rev > state.rev || changedAccess || changedAttendance) &&
+      (state.rev === undefined || next.rev > state.rev || (next.stamp && next.stamp !== state.stamp) || changedAccess || changedAttendance) &&
       !modal.open
     ) {
       if (state === demo && !next.coach) chooseMetric(next.people[0]);
