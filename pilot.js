@@ -1,5 +1,14 @@
 const pilot = (() => {
   const feesLib = typeof module === "undefined" ? fees : require("./fees.js");
+  // Acepta números argentinos locales y formas internacionales ya registradas.
+  function phone(value) {
+    let n = String(value ?? "").replace(/[()\s.-]/g, "").replace(/^\+|^00/, "");
+    if (/^0[1-9]\d{9}$/.test(n) || /^0(?:1115\d{8}|[23]\d{1,2}15\d{6,7})$/.test(n)) n = n.slice(1);
+    if (/^1115\d{8}$/.test(n)) n = "11" + n.slice(4);
+    else if (/^[23]\d{2}15\d{7}$/.test(n)) n = n.slice(0,3) + n.slice(5);
+    else if (/^[23]\d{3}15\d{6}$/.test(n)) n = n.slice(0,4) + n.slice(6);
+    return /^(549|54)?[1-9]\d{9}$/.test(n) ? "549" + n.slice(-10) : n;
+  }
   const kinds = ["privacy","review","wait","lifecycle"];
   const locked = ["start_plan","logs","profile","done","workout","membership","turn","reserve","wait"];
   function apply(state, student, coach, action, data) {
@@ -58,6 +67,6 @@ const pilot = (() => {
       state.billing.push({kind:"assign",month:effective,student:id,by:"coach",day,plan});
     }
   }
-  return {apply,kinds,locked};
+  return {apply,kinds,locked,phone};
 })();
 if (typeof module!=="undefined") module.exports=pilot;

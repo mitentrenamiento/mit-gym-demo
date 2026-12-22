@@ -406,7 +406,7 @@ const phoneInput = (phone = "") =>
     'autocomplete="tel" placeholder="Ej. +54 9 11 1234 5678"',
   );
 function phoneDigits(value) {
-  const n = value.replace(/[()\s.-]/g, "").replace(/^\+|^00/, "");
+  const n = pilot.phone(value);
   if (!/^[1-9]\d{7,14}$/.test(n))
     throw Error(
       "Ingresá el número con código de país y área, sin el 0 inicial.",
@@ -584,6 +584,23 @@ function upcoming() {
   }
   return cards.join("");
 }
+const pilotChecks = ["Ingreso y ficha", "Reserva y cambio de turno", "Rutina, asistencia y evolución", "Cuota y comprobación del pago", "Aviso recibido con la app cerrada"];
+function pilotGroup() {
+  const group = state.people.filter(p => localStorage.getItem("mitReview:" + p.id) === "Invitar al piloto");
+  const count = group.length;
+  return `<p role="status"><strong>${count} participantes</strong> · ${count < 5 ? "Faltan " + (5 - count) + " para llegar a 5" : count > 10 ? "Reducí el grupo a 10" : "Grupo de 5 a 10"}</p>
+    ${group.map(p => {
+      let completed = 0;
+      const rows = pilotChecks.map((text, i) => {
+        const id = "pilot:" + p.id + ":" + i;
+        const done = localStorage.getItem("mitStep:"+id);
+        if (done) completed++;
+        return `<label class="accept"><input type="checkbox" data-step="${esc(id)}" ${done ? "checked" : ""}>${text}</label>`;
+      });
+      return `<details><summary>${esc(p.name)} · <span data-count>${completed}</span>/${rows.length}</summary>
+        ${rows.join("")}${btn("follow:pilot:" + p.id, "Ver planes y acceso", "user", "link")}</details>`;
+    }).join("")}`;
+}
 function pilotPanel() {
   const list=state.people;
   return `<section class="pilotPanel"><h2>Preparar el piloto</h2>
@@ -591,6 +608,8 @@ function pilotPanel() {
     <details><summary>Revisar cuentas</summary><small>Marcá las que reconozcas. Estas etiquetas se guardan solo en este dispositivo y no cambian el acceso.</small>
     ${list.map(p=>`<label>${esc(p.name)} · ${esc(p.phone || "Sin celular")}<small>${memberLabel(p)} · ${p.consentAt ? "Registro con consentimiento":"Revisar consentimiento"}</small>
     <select data-review="${esc(p.id)}">${["Por revisar","Cuenta real","Prueba","Invitar al piloto"].map(t=>`<option ${localStorage.getItem("mitReview:"+p.id)===t?"selected":""}>${t}</option>`).join("")}</select></label>`).join("") || empty("Sin cuentas.")}</details>
+    <small>Elegí «Invitar al piloto» en Revisar cuentas. Marcá cada paso después de probarlo con el alumno. Solo se guarda en este dispositivo y no se envían mensajes.</small>
+    <div id="pilotGroup">${pilotGroup()}</div>
     <details><summary>Antes de invitar</summary>
     ${["Reemplazar las claves compartidas de prueba","Confirmar máquinas, días, cupos y rutinas","Verificar privacidad y recuperación de datos","Probar en Android y iPhone desde el ícono","Comprobar aviso con la app cerrada y pérdida de señal","Elegir entre 5 y 10 alumnos para una semana"].map((t,i)=>`<label class="accept"><input type="checkbox" data-step="${i}" ${localStorage.getItem("mitStep:"+i)?"checked":""}>${t}</label>`).join("")}
     <small>Seguimiento local del entrenador. No se envían invitaciones.</small></details>${btn("installHelp","Cómo instalar MIT","smartphone","link")}</section>`;
@@ -625,9 +644,9 @@ function accessPhone(mode = "signin", phone = "") {
       ? field("Nombre y apellido", "name", "", "text", 'autocomplete="name"')
       : "") +
       phoneInput(phone) +
-      (login && cloud ? "<small>Alumnos, entrenador y administrador. Usá tu celular con código de área y tu clave.</small>" : "<small>Incluí el código de país y de área.</small>") +
+      "<small>Celular con código de área. Podés usar los 10 dígitos o empezar con +54 9.</small>" +
       (pin
-        ? `<p>Usá el código de un solo uso del entrenador para acceder a tu ficha y definir una nueva clave.</p>${field("Código del entrenador", "pin", "", "text", 'autocomplete="one-time-code" autocapitalize="none"')}`
+        ? `<p>Pedile el código al entrenador en persona. Pegalo acá y elegí tu propia clave. No se la compartas a nadie.</p>${field("Código del entrenador", "pin", "", "text", 'autocomplete="one-time-code" autocapitalize="none"')}`
         : "") +
       (legacy
         ? "<p>Usá esta opción si antes entrabas solo con el número en este dispositivo.</p>"
@@ -661,7 +680,8 @@ function accessPhone(mode = "signin", phone = "") {
           )
         ).session;
       if (pin) localStorage.setItem(deviceKey(n), proof);
-      if (legacy) proof = localStorage.getItem(deviceKey(n));
+      const variants = /^549\d{10}$/.test(n) ? [n, n.slice(-10), "54" + n.slice(-10)] : [n];
+      if (legacy) proof = variants.map(x => localStorage.getItem(deviceKey(x))).find(Boolean);
       if ((legacy || pin) && !proof)
         throw Error("Pedí un código de recuperación al entrenador.");
       const { session } = await request(
@@ -672,7 +692,7 @@ function accessPhone(mode = "signin", phone = "") {
         proof,
       );
       if (!session) throw Error("No se pudo iniciar sesión.");
-      localStorage.removeItem(deviceKey(n));
+      for (const x of variants) localStorage.removeItem(deviceKey(x));
       let result;
       try {
         result = await request({}, session);
@@ -705,11 +725,14 @@ function enroll(link = false) {
       ? `<strong>${esc(person.name)}</strong>`
       : field("Nombre y apellido", "name")) +
       phoneInput(link ? person.phone : "") +
-      `<small>Usá el código de país y de área. El código vence en ${link ? "30 minutos" : "24 horas"}.</small>${link ? "<p>Al generar el código, el acceso anterior del alumno dejará de funcionar.</p><label class='verifyOwner'><input type='checkbox' required>Verifiqué su identidad y el número de teléfono.</label>" : ""}`,
+      `<small>Usá el celular con código de área. El código vence en ${link ? "30 minutos" : "24 horas"}.</small>${link ? "<p>Al generar el código se cerrará la sesión anterior y se anulará la clave vieja. Se conservarán la ficha, los planes y los pagos.</p><label class='verifyOwner'><input type='checkbox' required>Verifiqué su identidad y el número de teléfono.</label>" : ""}`,
     (d) => {
       if (!link && !d.name.trim()) throw Error("Ingresá el nombre.");
+      const mobile = phoneDigits(d.phone);
+      if (state.people.some(p => (!link || p.id !== person.id) && pilot.phone(p.phone) === mobile))
+        throw Error("Ya existe una ficha con ese celular. Buscala en el panel para recuperar su acceso.");
       return save(link ? "link" : "enroll", {
-        phone: phoneDigits(d.phone),
+        phone: mobile,
         name: link ? person.name : d.name.trim(),
       });
     },
@@ -905,7 +928,7 @@ async function save(action, data) {
     delete state.invite;
     return popup(
       action === "link" ? "Recuperar acceso" : "Activar celular",
-      `<p>Compartí este código solo con ${esc(data.name)} después de comprobar su identidad. Vence en ${action === "link" ? "30 minutos" : "24 horas"} y se usa una sola vez.</p><textarea readonly>${esc(pin)}</textarea><small>En el celular del alumno elegí ${action === "link" ? "Ingresar con teléfono → Recuperar acceso" : "Registrarme"} e ingresá el teléfono y el código.</small>`,
+      `<p>Compartí este código solo con ${esc(data.name)} después de comprobar su identidad. Vence en ${action === "link" ? "30 minutos" : "24 horas"} y se usa una sola vez.</p><textarea readonly aria-label="Código de un solo uso">${esc(pin)}</textarea>${btn("copyCode","Copiar código","copy","soft")}<small>En el celular del alumno elegí ${action === "link" ? "Ingresar con celular → Recuperar acceso" : "Registrarme → Ya tengo un código"} e ingresá el teléfono y el código.</small>`,
     );
   }
   if (state.invite)
@@ -2398,7 +2421,7 @@ function render() {
       ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", page < 6 && self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", page >= 6 || self ? "" : "chosen")}${btn("gym", "Gimnasio", "building-2", page === 6 ? "chosen" : "")}${btn("fees", "Cuotas", "wallet", page === 7 ? "chosen" : "")}</div>`
       : "";
   const plans = () =>
-    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small><small>${p.minutes} min · ${p.items?.length ?? p.itemCount} ejercicio${(p.items?.length ?? p.itemCount) === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self && !consultation() ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") + btn("restoreStudent","Recuperar acceso","key-round","soft") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small><small>${p.minutes} min · ${p.items?.length ?? p.itemCount} ejercicio${(p.items?.length ?? p.itemCount) === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self && !consultation() ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
     `<header><div><button class="brand" data-act="go:0"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && (feeReminder()?.unread || (!state.coach && state.news.some((n) => !person.read.includes(n.id)))) ? '<i class="new"></i>' : ""}${btn(
       "account",
@@ -3199,12 +3222,28 @@ async function act(action, el) {
         a,
         modal.open ? modal.querySelector("[name=phone]")?.value : "",
       );
+    case "copyCode": {
+      const input = modal.querySelector("textarea[readonly]");
+      if (!input || !isTrainer()) return;
+      try {
+        await navigator.clipboard.writeText(input.value);
+        toast("Código copiado. Entregalo solo al alumno.");
+      } catch {
+        input.focus();
+        input.select();
+        toast("Mantené presionado el código para copiarlo.");
+      }
+      return;
+    }
     case "accessPanel":
       return accessPanel();
     case "blockAccess":
       return confirmBlock(false);
     case "profile":
       return editProfile();
+    case "restoreStudent":
+      if (!isTrainer() || !managing()) return;
+      return enroll(true);
     case "link":
       return enroll(true);
     case "forget":
@@ -3584,8 +3623,18 @@ document.oninput = (e) => {
   }
 };
 document.onchange = (e) => {
-  if (e.target.dataset.review) return localStorage.setItem("mitReview:"+e.target.dataset.review,e.target.value);
-  if (e.target.dataset.step) return localStorage.setItem("mitStep:"+e.target.dataset.step,e.target.checked?"1":"");
+  if (e.target.dataset.review) {
+    localStorage.setItem("mitReview:"+e.target.dataset.review,e.target.value);
+    $("#pilotGroup").innerHTML = pilotGroup();
+    lucide.createIcons();
+    return;
+  }
+  if (e.target.dataset.step) {
+    localStorage.setItem("mitStep:"+e.target.dataset.step,e.target.checked?"1":"");
+    const group = e.target.closest("#pilotGroup details");
+    if (group) group.querySelector("[data-count]").textContent = group.querySelectorAll("input:checked").length;
+    return;
+  }
   if (e.target.id === "nearTime") {
     nearTime = e.target.value || "18:00";
     return render();

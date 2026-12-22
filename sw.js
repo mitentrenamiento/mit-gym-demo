@@ -1,4 +1,4 @@
-const name = "mit-50";
+const name = "mit-51";
 const files = [
   "./",
   "./index.html",
