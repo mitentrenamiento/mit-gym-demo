@@ -1,4 +1,7 @@
-const name = "mit-52";
+const name = "mit-53-4e192241a953";
+self.addEventListener("message", e => {
+  if (e.data === "mit-build") e.source?.postMessage({build:name});
+});
 const pushConfig = {"url":"https://vmueritesuldonybxugj.supabase.co/rest/v1/rpc/mit_gym","apikey":"sb_publishable_SpOFHPXUdfaGWQO8YsvXxw_XAGXIggp"};
 const files = [
   "./",
@@ -38,7 +41,12 @@ self.addEventListener("install", (e) => {
           ),
         ),
       )
-      .then(() => self.skipWaiting()),
+      .then(async () => {
+        const app = await caches.match(new URL("app.js", self.registration.scope).href, {cacheName:name});
+        if (!app || !(await app.text()).includes('const appBuild = "' + name + '"'))
+          throw Error("Publicación incompleta");
+        return self.skipWaiting();
+      }),
   );
 });
 self.addEventListener("activate", (e) => {
@@ -47,7 +55,7 @@ self.addEventListener("activate", (e) => {
       for (const id of await caches.keys()) {
         if (
           id !== name &&
-          /^mit-\d+$/.test(id) &&
+          /^mit-\d+(-[a-f0-9]+)?$/.test(id) &&
           (await (await caches.open(id)).match(self.registration.scope))
         )
           await caches.delete(id);

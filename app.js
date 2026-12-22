@@ -1,3 +1,4 @@
+const appBuild = "mit-53-4e192241a953";
 const $ = (s) => document.querySelector(s),
   modal = $("dialog"),
   uid = () => crypto.randomUUID();
@@ -267,6 +268,11 @@ function connection(problem) {
     : "";
 }
 let exploring = publicDemo;
+function updateButton() {
+  return "serviceWorker" in navigator
+    ? btn("checkUpdate", "MIT v" + appBuild.split("-")[1] + " · Buscar actualizaciones", "refresh-cw", "link")
+    : "";
+}
 function welcomeScreen() {
   $("#root").innerHTML = `<div class="gateway">
     <div class="gymPhoto"><img src="mit.jpg" alt="MIT Entrenamiento y Salud"></div>
@@ -279,6 +285,7 @@ function welcomeScreen() {
         ${cloud ? "" : btn("login","Acceso con clave de MIT","key-round","soft")}
         <div class="accessLinks">${btn("explore","Ver demo","play","link")}${btn("installHelp","Instalar MIT","download","link")}</div>
         ${btn("privacyInfo","Privacidad y datos","shield","link")}
+        ${updateButton()}
       </div>
     </div>
   </div>`;
@@ -3187,6 +3194,7 @@ async function act(action, el) {
       window.scrollTo(0, 0);
       break;
     case "installHelp": return installGuide();
+    case "checkUpdate": return checkAppUpdate(el);
     case "privacyInfo": return openPrivacy();
     case "correctData":
       return popup("Solicitar corrección", '<label>¿Qué dato querés corregir?<textarea name="note" required maxlength="400"></textarea></label><small>No escribas claves ni información médica.</small>', d=>save("privacy",["correct",d.note]), "Enviar al entrenador");
@@ -3218,7 +3226,7 @@ async function act(action, el) {
           : state.coach
             ? "Entrenador"
             : person.name,
-        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${btn("privacyInfo","Privacidad y datos","shield","soft")}${btn("installHelp","Instalar MIT","smartphone","soft")}${!state.coach && !consultation() ? btn("profile", "Mi ficha", "clipboard-list", "soft") : ""}${key && !state.coach && person?.phone ? btn("forget", "Desvincular este celular", "smartphone", "outline") : ""}${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : cloud ? btn("phone","Ingresar con celular","smartphone","primary") : btn("login", "Acceso con clave de MIT", "key-round", "primary")}`,
+        `<p>${key ? "Sesión activa" : "Estás usando datos de ejemplo en este dispositivo."}</p>${btn("privacyInfo","Privacidad y datos","shield","soft")}${btn("installHelp","Instalar MIT","smartphone","soft")}${updateButton()}${!state.coach && !consultation() ? btn("profile", "Mi ficha", "clipboard-list", "soft") : ""}${key && !state.coach && person?.phone ? btn("forget", "Desvincular este celular", "smartphone", "outline") : ""}${publicDemo ? "" : key ? btn("logout", "Cerrar sesión", "log-out", "outline") : cloud ? btn("phone","Ingresar con celular","smartphone","primary") : btn("login", "Acceso con clave de MIT", "key-round", "primary")}`,
       );
     case "phone":
       return accessPhone();
@@ -3770,13 +3778,94 @@ if (!publicDemo) {
     if (e.key === sessionKey && (e.newValue || "") !== key) location.reload();
   });
 }
-if ("serviceWorker" in navigator)
-  navigator.serviceWorker
-    .register("./sw.js", { updateViaCache: "none" })
-    .catch(() => {
-      if (navigator.onLine)
-        toast("No se pudo preparar el acceso sin conexión.");
-    });
+// El controlador nuevo puede tomar la pestaña mientras sigue ejecutando
+// el JS anterior. Esperar a que termine la rutina o el formulario abierto.
+let registration, updateTask, pendingBuild, reloading = false, lastCheck = 0;
+function applyBuild() {
+  if (!pendingBuild || reloading || document.hidden || modal.open ||
+      document.activeElement?.matches("input,textarea,select,[contenteditable]")) return;
+  const guard = "mit-reload:" + location.pathname;
+  try {
+    if (sessionStorage.getItem(guard) === pendingBuild) return;
+    sessionStorage.setItem(guard, pendingBuild);
+  } catch { /* Sin almacenamiento de sesión. */ }
+  reloading = true;
+  location.reload();
+}
+function askBuild() {
+  navigator.serviceWorker.controller?.postMessage("mit-build");
+}
+async function checkAppUpdate(button) {
+  if (!("serviceWorker" in navigator)) return;
+  if (!navigator.onLine) {
+    if (button) button.textContent = "Sin conexión · Reintentar";
+    return;
+  }
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Buscando actualizaciones…";
+  }
+  try {
+    if (!updateTask) {
+      lastCheck = Date.now();
+      updateTask = (async () => {
+        const reg = await (registration ??= navigator.serviceWorker.register("./sw.js", {updateViaCache:"none"}));
+        if (!reg.installing && !reg.waiting) await reg.update();
+        const worker = reg.installing || reg.waiting;
+        if (worker) await new Promise((resolve, reject) => {
+          function changed() {
+            if (!["activated","redundant"].includes(worker.state)) return;
+            worker.removeEventListener("statechange", changed);
+            if (worker.state === "activated") resolve();
+            else reject(Error("Instalación incompleta"));
+          }
+          worker.addEventListener("statechange", changed);
+          changed();
+        });
+        askBuild();
+      })().finally(() => { updateTask = null; });
+    }
+    await updateTask;
+    if (button?.isConnected) button.textContent = pendingBuild
+      ? "Actualización lista · Cerrá este menú"
+      : "MIT v" + appBuild.split("-")[1] + " · Al día";
+  } catch {
+    registration = null;
+    if (button?.isConnected) button.textContent = "No se pudo actualizar · Reintentar";
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+if ("serviceWorker" in navigator) {
+  const sw = navigator.serviceWorker;
+  sw.addEventListener("message", e => {
+    if (e.source !== sw.controller || !/^mit-\d+(-[a-f0-9]+)?$/.test(e.data?.build)) return;
+    pendingBuild = e.data.build === appBuild ? null : e.data.build;
+    if (!pendingBuild) {
+      try { sessionStorage.removeItem("mit-reload:" + location.pathname); } catch {}
+      return;
+    }
+    const button = modal.querySelector('[data-act="checkUpdate"]');
+    if (modal.open && button) {
+      button.textContent = "Actualización lista · Cerrá este menú";
+      modal.close();
+    }
+    applyBuild();
+  });
+  sw.addEventListener("controllerchange", askBuild);
+  modal.addEventListener("close", applyBuild);
+  document.addEventListener("focusout", () => { if (pendingBuild) setTimeout(applyBuild, 0); });
+  const resume = () => {
+    if (document.hidden) return;
+    applyBuild();
+    if (!reloading && Date.now() - lastCheck > 30000) checkAppUpdate();
+  };
+  document.addEventListener("visibilitychange", resume);
+  window.addEventListener("pageshow", resume);
+  window.addEventListener("online", () => checkAppUpdate());
+  setInterval(resume, 15 * 60 * 1000);
+  checkAppUpdate();
+}
 
 navigator.serviceWorker?.addEventListener("message", (e) => {
   if (e.data === "mit-news" && key) {
