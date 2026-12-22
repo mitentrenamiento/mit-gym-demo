@@ -1,4 +1,5 @@
-const name = "mit-51";
+const name = "mit-52";
+const pushConfig = {"url":"https://vmueritesuldonybxugj.supabase.co/rest/v1/rpc/mit_gym","apikey":"sb_publishable_SpOFHPXUdfaGWQO8YsvXxw_XAGXIggp"};
 const files = [
   "./",
   "./index.html",
@@ -62,14 +63,31 @@ self.addEventListener("fetch", (e) => {
     caches.match(req, { cacheName: name }).then((hit) => hit || fetch(req)),
   );
 });
+async function recordMail() {
+  if (!pushConfig) return [];
+  const sub = await self.registration.pushManager.getSubscription();
+  if (!sub) return [];
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint));
+  const device = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,"0")).join("");
+  const result = await fetch(pushConfig.url, {
+    method:"POST", cache:"no-store", redirect:"error",
+    headers:{apikey:pushConfig.apikey, "Content-Type":"application/json"},
+    body:JSON.stringify({access_key:device, payload:{action:"push_mail"}}),
+    signal:AbortSignal.timeout(4500),
+  });
+  const rows = result.ok && await result.json();
+  return Array.isArray(rows) ? rows : [];
+}
 self.addEventListener("push", (e) => {
-  e.waitUntil(
-    self.registration.showNotification("MIT Entrenamiento", {
-      body: "Hay un nuevo aviso del gimnasio. Tocá para leerlo.",
+  e.waitUntil((async () => {
+    const rows = await recordMail().catch(() => []);
+    if (!rows.length) rows.push({title:"MIT Entrenamiento", body:"Hay un nuevo aviso del gimnasio. Tocá para leerlo."});
+    await Promise.all(rows.map(row => self.registration.showNotification(row.title, {
+      body: row.body,
       icon: "./192.png",
-      tag: "mit-avisos",
-    }),
-  );
+      tag: row.id ? "mit-record-" + row.id : "mit-avisos",
+    })));
+  })());
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

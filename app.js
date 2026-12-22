@@ -890,7 +890,11 @@ async function save(action, data) {
         person.attendance,
         state.hours,
       );
-    else if (action === "classes")
+    else if (action === "records") {
+      if (!isTrainer()) throw Error("Solo el entrenador puede publicar marcas.");
+      state.news = noticeStore.records(state.news, state.records, data, fees.today());
+      state.records = data;
+    } else if (action === "classes")
       state.classes = fees.editClasses(state.classes, data);
     else if (action === "add")
       state.people.push({
@@ -1563,7 +1567,7 @@ function pushPanel() {
     return "<p>Para recibir avisos en iPhone, agregá MIT a la pantalla de inicio y abrila desde ahí. En Android, usá Chrome actualizado.</p>";
   const active =
     Notification.permission === "granted" && localStorage.getItem(pushFlag);
-  return `<div class="goal"><strong>Notificaciones en este dispositivo</strong><p>${Notification.permission === "denied" ? "Permití las notificaciones de MIT en los ajustes del dispositivo." : "Recibí los nuevos avisos del gimnasio aunque la app esté cerrada."}</p>${active || Notification.permission !== "denied" ? btn("push", active ? "Desactivar" : "Activar notificaciones", "bell", "soft") : ""}</div>`;
+  return `<div class="goal"><strong>Notificaciones en este dispositivo</strong><p>${Notification.permission === "denied" ? "Permití las notificaciones de MIT en los ajustes del dispositivo." : "Recibí los nuevos récords y avisos del gimnasio aunque la app esté cerrada."}</p>${active || Notification.permission !== "denied" ? btn("push", active ? "Desactivar" : "Activar notificaciones", "bell", "soft") : ""}</div>`;
 }
 async function pushRequest(action, endpoint, token = key) {
   const response = await fetch(cloud.content + "/functions/v1/mit-push", {
@@ -1820,6 +1824,7 @@ function notices() {
   const personalNotice = feeNoticeRow() + `<div class="turnAlerts">${upcoming()}</div>`;
   return `<section>${head("Avisos", 4, page ? "" : "Ver todos")}${pushPanel()}${personalNotice}${!state.coach && state.news.length ? "<small>Al abrir un aviso, el entrenador verá que lo viste.</small>" : ""}${
     state.news
+      .map(n => noticeStore.forReader(n, state.coach ? null : person?.id))
       .slice(0, page ? undefined : 2)
       .map(
         (n) =>
@@ -1845,14 +1850,14 @@ const recordExercises = [
   "Press militar",
   "Remo con barra",
   "Prensa de piernas",
-  "Hip thrust",
+  "Dominadas",
 ];
 const isTrainer = () => state.coach && !state.admin;
 const normalizeTitle = (t) => t.trim().replace(/\s+/g, " ").toLowerCase();
 function recordExerciseNames() {
   const names = new Map(recordExercises.map((t) => [normalizeTitle(t), t]));
   for (const r of state.records)
-    if (!names.has(normalizeTitle(r.title)))
+    if (!/^hip\s*thr?ust$/i.test(normalizeTitle(r.title)) && !names.has(normalizeTitle(r.title)))
       names.set(normalizeTitle(r.title), r.title);
   return [...names.values()];
 }
@@ -1861,6 +1866,8 @@ const marksFor = (title) =>
     .filter((r) => normalizeTitle(r.title) === normalizeTitle(title))
     .sort((x, y) => y.value - x.value || x.date.localeCompare(y.date));
 const weight = (v) => `${v.toLocaleString("es-AR")} kg`;
+const isPullUp = title => normalizeTitle(title) === "dominadas";
+const markText = r => isPullUp(r.title) ? r.value + (r.value === 1 ? " rep" : " reps") : weight(r.value);
 const when = (d) => d.split("-").reverse().join("/");
 let category = "";
 const divisions = ["Femenino", "Masculino"];
@@ -1870,7 +1877,7 @@ function divisionLeader(rows, division) {
   const names = [
     ...new Set(group.filter((r) => r.value === best).map((r) => r.athlete)),
   ];
-  return `<span class="division"><span><small>${division === "Femenino" ? "Mujeres" : "Hombres"} · 1.º</small><b>${best ? esc(names.join(" · ")) : "Sin marca"}</b></span><span class="best">${best ? weight(best) : "—"}</span></span>`;
+  return `<span class="division"><span><small>${division === "Femenino" ? "Mujeres" : "Hombres"} · 1.º</small><b>${best ? esc(names.join(" · ")) : "Sin marca"}</b></span><span class="best">${best ? markText(group[0]) : "—"}</span></span>`;
 }
 function ranking(rows, division, edit) {
   const marks = rows.filter((r) => (r.division || "") === division);
@@ -1879,7 +1886,7 @@ function ranking(rows, division, edit) {
   return `<table><caption>${division || "Marcas anteriores · Categoría pendiente"}</caption><thead><tr><th>Puesto</th><th>Atleta</th><th>Marca</th><th>Fecha</th>${edit ? "<th>Editar</th>" : ""}</tr></thead><tbody>${marks
     .map((r, k) => {
       if (!k || marks[k - 1].value !== r.value) rank = k + 1;
-      return `<tr><td>${division ? `<b class="rank rank${rank}">${rank}°</b>` : "—"}</td><td>${esc(r.athlete)}</td><td>${weight(r.value)}</td><td>${when(r.date)}</td>${edit ? `<td>${small("record:" + r.id, "pencil", "Editar marca de " + esc(r.athlete))}</td>` : ""}</tr>`;
+      return `<tr><td>${division ? `<b class="rank rank${rank}">${rank}°</b>` : "—"}</td><td>${esc(r.athlete)}</td><td>${markText(r)}</td><td>${when(r.date)}</td>${edit ? `<td>${small("record:" + r.id, "pencil", "Editar marca de " + esc(r.athlete))}</td>` : ""}</tr>`;
     })
     .join("")}</tbody></table>`;
 }
@@ -1942,16 +1949,16 @@ function editRecord(id) {
       `<small id="recordHint" data-previous="${esc(id || "")}" aria-live="polite">${recordHint(r?.student || "", r)}</small>` +
       field("Nombre o alias visible para todos", "athlete", r?.athlete) +
       field(
-        "Marca en kg",
+        isPullUp(title) ? "Repeticiones consecutivas en una serie" : "Marca en kg",
         "value",
         r?.value,
         "number",
-        'min="0.01" max="1500" step="0.01"',
+        isPullUp(title) ? 'min="1" max="1500" step="1" inputmode="numeric"' : 'min="0.01" max="1500" step="0.01"',
       ) +
       field("Fecha", "date", r?.date || date(), "date", `max="${date()}"`) +
       (id
         ? remove("records", id)
-        : "<small>La marca más alta queda primera. Las anteriores se conservan en la clasificación.</small>"),
+        : "<small>Si es la primera marca o supera el récord de su categoría, los alumnos recibirán un aviso. Los empates no generan avisos.</small>"),
     async (d) => {
       const division = recordDivision(d.student, r);
       if (!division)
@@ -3118,6 +3125,7 @@ async function act(action, el) {
     p = person?.plans.find((x) => x.id === id),
     c = state.classes.find((x) => x.id === id),
     n = state.news.find((x) => x.id === id);
+  if (n && !state.coach && n.podium) n = noticeStore.forReader(n, person?.id);
   if (a === "motion") {
     el.setAttribute(
       "aria-pressed",
