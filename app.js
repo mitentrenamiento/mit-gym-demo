@@ -1,4 +1,5 @@
-const appBuild = "mit-55-1549c0a64c63";
+const appBuild = "mit-56-b28f9cc9e836";
+document.documentElement.classList.toggle("android", /Android/i.test(navigator.userAgent));
 const $ = (s) => document.querySelector(s),
   modal = $("dialog"),
   uid = () => crypto.randomUUID();
@@ -950,7 +951,31 @@ async function save(action, data) {
     );
 }
 const scheduledOn = (plan, day = fees.today()) =>
-  plan.days?.includes((new Date(day + "T12:00Z").getUTCDay() + 6) % 7);
+  !pilot.expired(plan,day) && plan.days?.includes((new Date(day + "T12:00Z").getUTCDay() + 6) % 7);
+function validityFields(plan) {
+  const start = plan?.valid_from || fees.today();
+  return `<label class="verifyOwner"><input type="checkbox" name="limited" ${plan?.weeks ? "checked" : ""}> Limitar la duración del plan</label>
+    <fieldset id="validity" ${plan?.weeks ? "" : "hidden disabled"}>
+      <label>Semanas de validez<input required name="weeks" type="number" min="1" max="520" step="1" value="${plan?.weeks || 4}" inputmode="numeric"></label>
+      ${plan?.weeks && start < fees.today() ? '<label class="verifyOwner"><input type="checkbox" name="renew"> Renovar desde hoy</label>' : ""}
+      <small id="until" data-start="${esc(start)}" aria-live="polite"></small>
+    </fieldset>`;
+}
+function previewValidity() {
+  const box = $("#validity");
+  if (!box) return;
+  box.hidden = box.disabled = !modal.querySelector("[name=limited]").checked;
+  const w = box.querySelector("[name=weeks]"), output = $("#until");
+  const start = box.querySelector("[name=renew]")?.checked ? fees.today() : output.dataset.start;
+  output.textContent = w.validity.valid
+    ? "Desde el " + when(start) + " hasta el " + when(fees.plus(start,7*w.valueAsNumber-1)) + " inclusive."
+    : "Elegí una cantidad entera de semanas.";
+}
+function planDeadline(plan) {
+  const last = pilot.validUntil(plan);
+  if (!last) return "";
+  return '<small class="deadline">' + (pilot.expired(plan) ? "Vencido · " : "Válido hasta el ") + when(last) + "</small>";
+}
 const weekLabel = (plan) =>
   !plan.days?.length
     ? "Días libres"
@@ -965,7 +990,7 @@ function hero() {
   const scheduled = person.plans.filter((p) => scheduledOn(p, today));
   const available = scheduled.length
     ? scheduled
-    : person.plans.filter((p) => !p.days?.length);
+    : person.plans.filter((p) => !p.days?.length && !pilot.expired(p,today));
   const plan = available[planIndex] || available[0];
   if (!plan && person.plans.length)
     return `<section class="hero"><b>ENTRENAMIENTO DE HOY</b><h3>Día libre</h3><div class="bottom">${btn("go:1", "Ver todos los planes", "calendar-days", "primary")}</div></section>`;
@@ -1570,12 +1595,34 @@ const canPush = () =>
   "PushManager" in window &&
   "Notification" in window;
 function pushPanel() {
-  if (page !== 4 || !key || !cloud) return "";
+  if (!key || !cloud || (page !== 4 && (page || state.coach || localStorage.getItem(pushFlag)))) return "";
   if (!canPush())
     return "<p>Para recibir avisos en iPhone, agregá MIT a la pantalla de inicio y abrila desde ahí. En Android, usá Chrome actualizado.</p>";
   const active =
     Notification.permission === "granted" && localStorage.getItem(pushFlag);
   return `<div class="goal"><strong>Notificaciones en este dispositivo</strong><p>${Notification.permission === "denied" ? "Permití las notificaciones de MIT en los ajustes del dispositivo." : "Recibí los nuevos récords y avisos del gimnasio aunque la app esté cerrada."}</p>${active || Notification.permission !== "denied" ? btn("push", active ? "Desactivar" : "Activar notificaciones", "bell", "soft") : ""}</div>`;
+}
+// Al iniciar sesión cambia la clave de sesión y se quitan las suscripciones
+// anteriores en el servidor. Volver a vincular solo el dispositivo autorizado.
+let linkedPush = "";
+async function syncPush() {
+  const token = key;
+  if (!token || !cloud || !canPush() || !localStorage.getItem(pushFlag) ||
+      linkedPush === token || !navigator.onLine) return;
+  linkedPush = token;
+  try {
+    const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+    if (key !== token || !localStorage.getItem(pushFlag)) return;
+    if (!sub || Notification.permission !== "granted") {
+      localStorage.removeItem(pushFlag);
+      linkedPush = "";
+      if (!modal.open) render();
+      return;
+    }
+    await pushRequest("on",sub.endpoint,token);
+  } catch {
+    linkedPush = "";
+  }
 }
 async function pushRequest(action, endpoint, token = key) {
   const response = await fetch(cloud.content + "/functions/v1/mit-push", {
@@ -1588,6 +1635,7 @@ async function pushRequest(action, endpoint, token = key) {
   return response.json();
 }
 async function stopPush() {
+  linkedPush = "";
   localStorage.removeItem(pushFlag);
   if (!canPush()) return;
   const reg = await navigator.serviceWorker.getRegistration();
@@ -1603,7 +1651,7 @@ async function togglePush(el) {
   if (!token || !canPush()) return;
   el.disabled = true;
   try {
-    if (localStorage.getItem(pushFlag)) await stopPush();
+    if (localStorage.getItem(pushFlag) && Notification.permission === "granted") await stopPush();
     else {
       if ((await Notification.requestPermission()) !== "granted") return;
       const publicKey = await pushRequest("key", undefined, token);
@@ -1620,6 +1668,8 @@ async function togglePush(el) {
         if (token !== localStorage.getItem(sessionKey)) throw Error();
         await pushRequest("on", sub.endpoint, token);
         localStorage.setItem(pushFlag, "1");
+        linkedPush = token;
+        toast("Vas a recibir los avisos de MIT en este dispositivo.");
       } catch (e) {
         await sub.unsubscribe();
         throw e;
@@ -2306,7 +2356,7 @@ function followUp(today = fees.today()) {
     const add = (group, detail, sort, extra = "") =>
       groups[group].rows.push({ p, detail, sort, extra });
     if (!p.membership && p.accessStatus !== "Bloqueado") {
-      if (!p.plans.length) add("new", "Crear plan", p.name);
+      if (!p.plans.some(plan=>!pilot.expired(plan,today))) add("new", p.plans.length ? "Renovar plan vencido" : "Crear plan", p.name);
       const scheduled = p.plans.filter((plan) => scheduledOn(plan, today));
       if (scheduled.length || p.attendance?.[today]) {
         const pending = scheduled.filter(
@@ -2412,7 +2462,7 @@ function openFollow(action) {
   page = group === "idle" ? 2 : 1;
   render();
   window.scrollTo(0, 0);
-  if (group === "new") return act("plan");
+  if (group === "new" && !student.plans.length) return act("plan");
 }
 function render() {
   if (!key && !exploring) return welcomeScreen();
@@ -2432,11 +2482,11 @@ function render() {
       ? "Entrenador"
       : person?.name || "Alumno";
   const switcher =
-    state.coach && state.personal && !state.admin
+    page === 1 && state.coach && state.personal && !state.admin
       ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", page < 6 && self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", page >= 6 || self ? "" : "chosen")}${btn("gym", "Gimnasio", "building-2", page === 6 ? "chosen" : "")}${btn("fees", "Cuotas", "wallet", page === 7 ? "chosen" : "")}</div>`
       : "";
   const plans = () =>
-    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") + btn("restoreStudent","Recuperar acceso","key-round","soft") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small><small>${p.minutes} min · ${p.items?.length ?? p.itemCount} ejercicio${(p.items?.length ?? p.itemCount) === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self && !consultation() ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
+    `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") + btn("restoreStudent","Recuperar acceso","key-round","soft") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small>${planDeadline(p)}<small>${p.minutes} min · ${p.items?.length ?? p.itemCount} ejercicio${(p.items?.length ?? p.itemCount) === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self && !consultation() && !pilot.expired(p) ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
     `<header><div><button class="brand" data-act="go:0"><img src="mit-blue.svg" alt="MIT Entrenamiento y Salud"></button><nav>${tabs.map((t, i) => btn("go:" + i, t, icons[i], page === i ? "current" : "")).join("")}</nav><div class="profile">${small("go:4", "bell", "Avisos")}${person && (feeReminder()?.unread || (!state.coach && state.news.some((n) => !person.read.includes(n.id)))) ? '<i class="new"></i>' : ""}${btn(
       "account",
@@ -2448,11 +2498,12 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("welcome","Volver al inicio","arrow-left","link")}${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${cloud ? "" : btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${switcher || btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("welcome","Volver al inicio","arrow-left","link")}${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${cloud ? "" : btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${isTrainer() ? switcher : btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${consultation()?`<section class="modeInfo">Membresía · ${memberLabel(person)}. Podés consultar tu historial y cuotas. Para volver, hablá con el entrenador.</section>`:""}${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${gymContact()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${btn("installHelp","Instalar MIT","smartphone","link")}${btn("privacyInfo","Privacidad","shield","link")}${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("phone", "Ingresar con celular", "smartphone")}</footer></main>`;
   showHistoryWhenVisible();
   syncNotices();
+  syncPush();
   if (page === 7 && state.coach) filterFees();
   lucide.createIcons();
 }
@@ -2473,6 +2524,7 @@ function popup(title, body, submit, saveLabel = "Guardar") {
   };
   lucide.createIcons();
   modal.showModal();
+  previewValidity();
 
   modal.scrollTop = 0;
 }
@@ -2512,6 +2564,7 @@ const equipmentGroups = {
   Poleas: ["Polea alta", "Polea baja"],
   "Barras y pesos": ["Barra", "Barra fija", "Mancuernas", "Pesa rusa"],
   Accesorios: [
+    "Cajón",
     "Rueda abdominal",
     "Elásticos",
     "Balón medicinal (bola pesada)",
@@ -2924,7 +2977,7 @@ function openWorkout(plan) {
   const day = fees.today(),
     token = plan.id + day;
   const done = person.done.includes(token),
-    view = managing() || consultation();
+    view = managing() || consultation() || pilot.expired(plan,day);
   const draftKey = "mitWorkout:" + person.id + ":" + plan.id;
   const editable = !view && !done;
   const saved = person.workouts?.[token];
@@ -2941,6 +2994,7 @@ function openWorkout(plan) {
     });
   popup(
     plan.title,
+    planDeadline(plan) +
     (editable ? hydration + (state.coach ? "" : '<small class="presence" role="status"></small>') + restBar : "") +
       items.map((m, i) => workoutItem(m, i, done, editable)).join("") +
       (done && saved ? sessionDetail(token) : "") +
@@ -3417,7 +3471,7 @@ async function act(action, el) {
         `<p class="owner">${managing() ? "Alumno · " + esc(person.name) : "Mi entrenamiento"}</p>` +
           field("Nombre del plan", "title", p?.title) +
           number("Duración en minutos", "minutes", p?.minutes || 60) +
-          weekPicker(p) +
+          weekPicker(p) + validityFields(p) +
           `<div id="moves">${(p?.items || [{}]).map(move).join("")}</div>` +
           btn("more", "Agregar ejercicio", "plus", "soft") +
           remove("plans", id),
@@ -3432,6 +3486,7 @@ async function act(action, el) {
               minutes: +d.minutes,
               days: new FormData(f).getAll("days").map(Number),
               assigned: p ? p.assigned || null : fees.today(),
+              ...(d.limited ? {weeks:+d.weeks,valid_from:d.renew ? fees.today() : p?.valid_from || fees.today()} : {weeks:null,valid_from:null}),
               items,
             },
             id,
@@ -3634,6 +3689,7 @@ document.onclick = (e) => {
   if (b) act(b.dataset.act, b).catch((err) => toast(err.message));
 };
 document.oninput = (e) => {
+  if (["limited","weeks","renew"].includes(e.target.name)) previewValidity();
   if (e.target.id === "feeSearch") {
     feeQuery = e.target.value;
     filterFees();
@@ -3769,6 +3825,7 @@ if (!publicDemo) {
   }, 20000);
   window.addEventListener("offline", () => connection(true));
   window.addEventListener("online", () => {
+    syncPush();
     if (key) refresh();
     else connection(false);
   });
@@ -3781,7 +3838,13 @@ if (!publicDemo) {
 }
 // El controlador nuevo puede tomar la pestaña mientras sigue ejecutando
 // el JS anterior. Esperar a que termine la rutina o el formulario abierto.
-let registration, updateTask, pendingBuild, reloading = false, lastCheck = 0;
+let registration, updateTask, pendingBuild, reloading = false;
+function ensureRegistration() {
+  const sw = navigator.serviceWorker;
+  return registration ??= sw.getRegistration().then(reg =>
+    reg || sw.register("./sw.js", {updateViaCache:"none"})
+  ).catch(error => { registration = null; throw error; });
+}
 function applyBuild() {
   if (!pendingBuild || reloading || document.hidden || modal.open ||
       document.activeElement?.matches("input,textarea,select,[contenteditable]")) return;
@@ -3808,9 +3871,8 @@ async function checkAppUpdate(button) {
   }
   try {
     if (!updateTask) {
-      lastCheck = Date.now();
       updateTask = (async () => {
-        const reg = await (registration ??= navigator.serviceWorker.register("./sw.js", {updateViaCache:"none"}));
+        const reg = await ensureRegistration();
         if (!reg.installing && !reg.waiting) await reg.update();
         const worker = reg.installing || reg.waiting;
         if (worker) await new Promise((resolve, reject) => {
@@ -3853,19 +3915,10 @@ if ("serviceWorker" in navigator) {
     }
     applyBuild();
   });
-  sw.addEventListener("controllerchange", askBuild);
+  ensureRegistration().catch(() => {});
   modal.addEventListener("close", applyBuild);
   document.addEventListener("focusout", () => { if (pendingBuild) setTimeout(applyBuild, 0); });
-  const resume = () => {
-    if (document.hidden) return;
-    applyBuild();
-    if (!reloading && Date.now() - lastCheck > 30000) checkAppUpdate();
-  };
-  document.addEventListener("visibilitychange", resume);
-  window.addEventListener("pageshow", resume);
-  window.addEventListener("online", () => checkAppUpdate());
-  setInterval(resume, 15 * 60 * 1000);
-  checkAppUpdate();
+  document.addEventListener("visibilitychange", applyBuild);
 }
 
 navigator.serviceWorker?.addEventListener("message", (e) => {

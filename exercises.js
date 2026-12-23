@@ -11,6 +11,7 @@ const exercises = (() => {
   const hipMuscles = ["Glúteos", "Isquiotibiales"];
   const lungeMuscles = ["Cuádriceps", "Glúteos"];
   const targets = {
+    stepUp: lungeMuscles,
     lunge: lungeMuscles,
     lungeDB: lungeMuscles,
     lungeKB: lungeMuscles,
@@ -58,6 +59,7 @@ const exercises = (() => {
   };
   const shrugCue = "Elevá los hombros hacia las orejas con los brazos extendidos y bajá despacio.";
   const cues = {
+    stepUp: "Apoyá todo el pie sobre el cajón, subí con esa pierna y bajá con control. Alterná los lados.",
     lunge: "Avanzá un paso, bajá la rodilla de atrás y subí para dar el siguiente paso con la otra pierna.",
     lungeDB: "Con una mancuerna a cada lado, avanzá alternando las piernas y bajá la rodilla de atrás en cada paso.",
     lungeKB: "Sostené la pesa rusa junto al pecho con ambas manos. Avanzá alternando las piernas en cada estocada.",
@@ -166,6 +168,7 @@ const exercises = (() => {
     ["squat", "Cuádriceps", bar, "Sentadilla con barra", "squat"],
     ["free", "Cuádriceps", body, "Sentadilla", "squat"],
     ["goblet", "Cuádriceps", kb, "Sentadilla goblet", "squat"],
+    ["stepUp", "Cuádriceps", "Cajón", "Subida al cajón", "stepUp"],
     ["lunge", "Cuádriceps", body, "Estocadas caminando", "lunge"],
     ["lungeDB", "Cuádriceps", db, "Estocadas caminando con mancuernas", "lunge"],
     ["lungeKB", "Cuádriceps", kb, "Estocadas caminando con pesa rusa", "lunge"],
@@ -977,6 +980,17 @@ const exercises = (() => {
   }
   function frame(item, end, female, mid = false) {
     const { id, pose, gear } = item;
+    if (pose === "stepUp") {
+      const hip = end ? [93,57] : mid ? [77,67] : [62,82];
+      const shoulder = shift(hip, end ? 0 : 7, -38);
+      const knee = end ? [94,83] : mid ? [101,82] : [93,83];
+      const rear = end ? [[84,83],[83,109],[94,110]]
+        : mid ? [[65,93],[59,120],[69,125]] : [[61,108],[60,134],[71,135]];
+      return '<rect x="76" y="114" width="64" height="25" rx="2" fill="#9e704d"/><path d="M76 115h64M101 126h14" stroke="#513d31" stroke-width="4"/>' +
+        leg(hip,...rear,far) + leg(hip,knee,[96,109],[108,110]) +
+        torso(shift(shoulder,2,-17),shoulder,hip,female) +
+        arm(shoulder,shift(shoulder,6,21),shift(shoulder,24,12));
+    }
     if (pose === "russianTwist") return russianTwist(mid ? 0 : end ? 1 : -1, female);
     if (pose === "lunge") return walkingLunge(gear, female, mid, end);
     const machine = machineFrame(item, mid ? 1 : end ? 2 : 0, female);
@@ -1424,7 +1438,7 @@ const exercises = (() => {
       <path d="M-13 30 H13" stroke="${aqua}" stroke-width="3"/></g>`;
   }
   // El encuadre abarca la repetición completa para evitar saltos entre poses.
-  const cropTop = { bench: 15, push: 49, plank: 64, row: 23, bridge: 67,
+  const cropTop = { stepUp: -17, bench: 15, push: 49, plank: 64, row: 23, bridge: 67,
     crunch: 51, russianTwist: 33, hipThrust: 41, rollout: 42, seated: 6, kick: 9 };
   function viewBox({ pose }) {
     const top = cropTop[pose] ?? -9;

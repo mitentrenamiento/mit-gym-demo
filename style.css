@@ -810,6 +810,18 @@ body > [role="status"]:not(:empty) {
   }
 }
 @media (max-width: 780px) {
+  body {
+    --nav-clearance: max(6px, env(safe-area-inset-bottom, 0px));
+  }
+  /* Algunos Android superponen las tres teclas aunque informen un inset de cero. */
+  html.android body {
+    --nav-clearance: max(52px, env(safe-area-inset-bottom, 0px));
+  }
+  html.android dialog {
+    margin-block: auto calc(var(--nav-clearance) + 8px);
+    max-height: calc(100dvh - var(--nav-clearance) - 28px);
+  }
+  html.android .accessBox { padding-bottom: calc(var(--nav-clearance) + 12px); }
   nav {
     position: fixed;
     bottom: 0;
@@ -819,7 +831,7 @@ body > [role="status"]:not(:empty) {
     z-index: 5;
     height: auto;
     justify-content: space-evenly;
-    padding-bottom: env(safe-area-inset-bottom);
+    padding-bottom: var(--nav-clearance);
   }
   nav button {
     font-size: 10px;
@@ -2001,6 +2013,9 @@ html[data-demo] footer {
     font-size: 12px;
   }
 }
+#validity[hidden] {display:none}
+#validity {border:1px solid var(--border);border-radius:12px;padding:0 14px 12px;min-width:0}
+.deadline {color:#125472;font-weight:800}
 .planDays {
   margin: 16px 0 10px;
   padding: 0;
@@ -2225,12 +2240,12 @@ html[data-demo] footer {
   textarea {
     font-size: 16px;
   }
-  nav {
-    padding-bottom: max(6px, env(safe-area-inset-bottom));
-  }
-  main {
-    padding-bottom: calc(86px + env(safe-area-inset-bottom));
-  }
+}
+@media (max-width:780px) {
+  main {padding-bottom:calc(88px + var(--nav-clearance))}
+  body > [role="status"]:not(:empty) {bottom:calc(80px + var(--nav-clearance))}
+  html {scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+  html.android {scroll-padding-bottom:140px}
 }
 .turns .head label {
   font-size: 12px;

@@ -67,6 +67,8 @@ const pilot = (() => {
       state.billing.push({kind:"assign",month:effective,student:id,by:"coach",day,plan});
     }
   }
-  return {apply,kinds,locked,phone};
+  const validUntil = p => p?.weeks && p.valid_from ? feesLib.plus(p.valid_from, p.weeks * 7 - 1) : null;
+  const expired = (p,day = feesLib.today()) => !!p?.weeks && day > validUntil(p);
+  return {apply,kinds,locked,phone,validUntil,expired};
 })();
 if (typeof module!=="undefined") module.exports=pilot;

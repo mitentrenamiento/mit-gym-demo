@@ -1,4 +1,4 @@
-const name = "mit-55-1549c0a64c63";
+const name = "mit-56-b28f9cc9e836";
 self.addEventListener("message", e => {
   if (e.data === "mit-build") e.source?.postMessage({build:name});
 });
@@ -12,7 +12,7 @@ const files = [
   "./pilot.js",
   "./exercises.js",
   "./style.css",
-  "./style.css?v=55",
+  "./style.css?v=56",
   "./gym.jpg",
   "./mit-blue.svg",
   "./mit-white.svg",
