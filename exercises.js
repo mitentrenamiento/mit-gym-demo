@@ -11,6 +11,10 @@ const exercises = (() => {
   const hipMuscles = ["Glúteos", "Isquiotibiales"];
   const lungeMuscles = ["Cuádriceps", "Glúteos"];
   const targets = {
+    squat: lungeMuscles, free: lungeMuscles, goblet: lungeMuscles, front: lungeMuscles,
+    hammer: ["Bíceps", "Antebrazos"], crossCurl: ["Bíceps", "Antebrazos"],
+    rearFly: ["Hombros", "Espalda"], benchRow: ["Espalda", "Bíceps"],
+    pressAlt: ["Hombros", "Tríceps"],
     stepUp: lungeMuscles,
     lunge: lungeMuscles,
     lungeDB: lungeMuscles,
@@ -98,6 +102,27 @@ const exercises = (() => {
     proneOne: "Boca abajo, acercá un talón por vez a los glúteos.",
   };
   const poseCues = {
+    forward: "Da un paso adelante, flexioná ambas rodillas y empujá con el pie delantero para volver al inicio.",
+    reverse: "Llevá un pie hacia atrás y bajá la rodilla de atrás. Volvé a juntar los pies sin mover el de adelante.",
+    split: "Mantené los pies en el mismo lugar, uno adelante y otro atrás. Bajá y subí sin dar pasos. Cambiá de lado.",
+    sideStep: "Da un paso al costado y llevá la cadera atrás sobre esa pierna. Mantené la otra extendida y volvé al centro.",
+    sumo: "Separá los pies más que los hombros, con las puntas hacia afuera. Bajá siguiendo la dirección de los pies y subí.",
+    bulgarian: "Apoyá el empeine de atrás en un banco estable. Bajá con control y subí empujando con el pie delantero. Cambiá de lado.",
+    boxSquat: "Con el cajón firme detrás, llevá la cadera hacia atrás hasta tocarlo suavemente y volvé a pararte.",
+    frontRaise: "Elevá las dos mancuernas al frente hasta la altura de los hombros y bajá sin balancearte.",
+    frontAlt: "Elevá un brazo al frente hasta la altura del hombro. Bajalo antes de levantar el otro.",
+    sideOne: "Elevá una mancuerna hacia el costado con el codo algo flexionado. Bajá con control y cambiá de lado.",
+    pressAlt: "Desde los hombros, empujá una mancuerna hacia arriba mientras la otra espera. Bajá y alterná.",
+    rearFly: "Incliná el torso desde la cadera y abrí los brazos hacia los costados con los codos algo flexionados.",
+    hammer: "Con las palmas enfrentadas y los codos junto al cuerpo, acercá las mancuernas a los hombros y bajá.",
+    curlAlt: "Con la palma hacia arriba, flexioná un codo sin mover el brazo. Bajá y repetí del otro lado.",
+    crossCurl: "Llevá una mancuerna hacia el hombro opuesto con el pulgar arriba. Bajá y alterná.",
+    overhead: "Sostené una mancuerna con ambas manos. Flexioná los codos detrás de la cabeza y extendelos sin arquear la espalda.",
+    kickback: "Con el torso inclinado y el brazo junto al cuerpo, extendé el codo hacia atrás. Volvé sin mover el brazo.",
+    benchRow: "Apoyá una mano y la rodilla del mismo lado en el banco. Llevá la mancuerna hacia la cadera sin girar el torso.",
+    benchFly: "Boca arriba, abrí los brazos con los codos algo flexionados hasta la línea del pecho y volvé a juntar las manos.",
+    frontBar: "Apoyá la barra delante de los hombros. Mantené los codos altos mientras bajás y volvés a subir.",
+    gobletDB: "Sujetá una mancuerna vertical junto al pecho y mantenela cerca durante toda la sentadilla.",
     bench: "Bajá la carga hacia el pecho y volvé a extender los brazos.",
     chest: "Empujá las manijas hacia adelante y volvé despacio.",
     push: "Bajá el pecho hacia el piso y empujá para volver.",
@@ -122,6 +147,22 @@ const exercises = (() => {
     walk: "Alterná los pasos y acompañalos con los brazos.",
     dead: "Extendé la cadera y las rodillas para levantar la carga.",
   };
+  const legVariants = {
+    forward: "Estocada hacia adelante",
+    reverse: "Estocada hacia atrás",
+    split: "Estocada fija",
+    sideStep: "Estocada lateral",
+    sumo: "Sentadilla sumo",
+    bulgarian: "Sentadilla búlgara",
+    boxSquat: "Sentadilla al cajón",
+  };
+  // El banco y el cajón se eligen como soporte. También se exige la carga si corresponde.
+  const variations = Object.entries(legVariants).flatMap(([pose, name]) => {
+    const support = pose === "bulgarian" ? "Banco" : pose === "boxSquat" ? "Cajón" : null;
+    return [[body, "", ""], [db, "DB", pose === "sumo" ? " con mancuerna" : " con mancuernas"],
+      [kb, "KB", " con pesa rusa"]].map(([gear, suffix, label]) =>
+        [pose + suffix, "Cuádriceps", support || gear, name + label, pose, gear]);
+  });
   const catalog = [
     ["bench", "Pecho", "Banco y barra", "Press de banca", "bench", bar],
     [
@@ -174,6 +215,21 @@ const exercises = (() => {
     ["lungeKB", "Cuádriceps", kb, "Estocadas caminando con pesa rusa", "lunge"],
     ["lungeBar", "Cuádriceps", bar, "Estocadas caminando con barra", "lunge"],
     ["front", "Cuádriceps", db, "Sentadilla con mancuernas", "squat"],
+    ...variations,
+    ["frontBar", "Cuádriceps", bar, "Sentadilla frontal con barra", "frontBar"],
+    ["gobletDB", "Cuádriceps", db, "Sentadilla goblet con mancuerna", "gobletDB"],
+    ["frontRaise", "Hombros", db, "Elevaciones frontales", "frontRaise"],
+    ["frontAlt", "Hombros", db, "Elevaciones frontales alternadas", "frontAlt"],
+    ["sideOne", "Hombros", db, "Elevación lateral unilateral", "sideOne"],
+    ["pressAlt", "Hombros", db, "Press de hombros alternado", "pressAlt"],
+    ["rearFly", "Hombros", db, "Vuelos posteriores con mancuernas", "rearFly"],
+    ["hammer", "Bíceps", db, "Curl martillo", "hammer"],
+    ["curlAlt", "Bíceps", db, "Curl alternado con mancuernas", "curlAlt"],
+    ["crossCurl", "Bíceps", db, "Curl martillo cruzado", "crossCurl"],
+    ["overhead", "Tríceps", db, "Extensión de tríceps sobre la cabeza", "overhead"],
+    ["kickback", "Tríceps", db, "Patada de tríceps con mancuerna", "kickback"],
+    ["benchRow", "Espalda", "Banco y mancuernas", "Remo a una mano en banco", "benchRow", db],
+    ["benchFly", "Pecho", "Banco y mancuernas", "Aperturas con mancuernas en banco", "benchFly", db],
     ["legpress", "Cuádriceps", "Prensa de piernas", "Prensa", "legpress"],
     [
       "quadSeat",
@@ -325,8 +381,10 @@ const exercises = (() => {
     ["bike", "Cuádriceps", "Bicicleta fija", "Pedaleo sentado", "cycle"],
     ["bikeUp", "Glúteos", "Bicicleta fija", "Pedaleo de pie", "cycle"],
   ].map(([id, muscle, equipment, name, pose, gear = equipment]) => ({
-    muscles: targets[id] || [muscle],
-    accessory: pose === "hipThrust" && gear !== body ? gear : ["facePull", "ropeDown", "cableCrunch"].includes(id)
+    muscles: targets[id] || (["sumo", "sideStep"].includes(pose)
+      ? [...lungeMuscles, "Aductores"]
+      : Object.hasOwn(legVariants, pose) || pose === "frontBar" || pose === "gobletDB" ? lungeMuscles : [muscle]),
+    accessory: ["hipThrust", "bulgarian", "boxSquat"].includes(pose) && gear !== body ? gear : ["facePull", "ropeDown", "cableCrunch"].includes(id)
       ? "Soga para polea"
       : id === "dorsalNeutral"
         ? "Agarre corto para polea"
@@ -978,7 +1036,144 @@ const exercises = (() => {
     }
     return upperBody + legs + arms + weight(center, ball) + hands;
   }
+  function platform(x, y, bench) {
+    return bench
+      ? line([[x+5,135],[x+5,y],[x+42,y],[x+42,135]], steelDark, 5) +
+        line([[x,y],[x+47,y]], red, 9)
+      : '<rect x="'+x+'" y="'+y+'" width="51" height="'+(139-y)+'" rx="3" fill="#9e704d"/>' +
+        line([[x+1,y],[x+50,y]], "#513d31", 3) + line([[x+20,y+11],[x+31,y+11]], "#513d31", 4);
+  }
+  function wideStance({pose,gear}, t, female) {
+    const side = pose === "sideStep", x = side ? [60,72,83][t] : 80;
+    const y = side ? [41,46,57][t] : [46,54,66][t];
+    let legs = "", arms = "";
+    for (const d of [-1,1]) {
+      const hip = [x+d*7,y+34];
+      const foot = [side ? (d < 0 ? 49 : [72,108,108][t]) : x+d*36,134];
+      const knee = side ? (d < 0 ? [(foot[0]+hip[0])/2,(foot[1]+hip[1])/2]
+        : [[71,105],[100,102],[108,102]][t]) : [x+d*[23,32,38][t], [107,104,102][t]];
+      legs += leg(hip,knee,foot,shift(foot,d*(side ? 4 : 9),1),d < 0 ? far : navy);
+      const shoulder = [x+13*d,y];
+      const low = !side && gear !== body;
+      const hand = [x+d*4,y+(low ? 41 : 7)];
+      arms += arm(shoulder,[x+19*d,y+20],hand);
+    }
+    const load = [x,y+(side ? 7 : 41)];
+    return legs + '<g transform="translate('+(x-80)+' 0)">'+frontTorso(y,female)+'</g>' +
+      arms + (gear === db ? verticalDB(load) : weight(load,gear));
+  }
+  const verticalDB = p => '<g transform="rotate(90 '+p.join(" ")+')">'+weight(p,db)+'</g>';
+  function splitStance({pose,gear}, t, female) {
+    const forward = pose === "forward", reverse = pose === "reverse";
+    const raised = pose === "bulgarian", box = pose === "boxSquat";
+    const squat = box || pose === "frontBar" || pose === "gobletDB";
+    // Los pies de apoyo se mantienen fijos. La rodilla se calcula a partir de la cadera y el tobillo.
+    const hip = squat ? [[87,75],[73,84],[59,99]][t]
+      : forward ? [[49,75],[69,83],[84,99]][t]
+      : reverse ? [[111,75],[94,83],[84,99]][t]
+      : raised ? [[89,80],[86,88],[84,99]][t] : [[81,85],[82,91],[84,99]][t];
+    const ankle = [squat ? 87 : forward ? [52,107,111][t] : 111,134];
+    const back = raised ? [37,103] : reverse && !t ? [105,134] : reverse && t===1 ? [49,119] : [39,124];
+    const toe = raised ? [25,104] : reverse && !t ? [116,135] : reverse && t===1 ? [57,129] : [49,135];
+    const shoulder = shift(hip,(squat ? [0,11,19] : [2,5,7])[t],squat && t===2 ? -33 : -38);
+    let art = box ? platform(18,107,false) : raised ? platform(9,112,true) : "";
+    if (!squat) {
+      const rear = forward && !t ? [46,134] : back;
+      art += leg(hip,joint(hip,rear,30),rear,forward && !t ? [57,135] : toe,far);
+    }
+    art += leg(hip,joint(hip,ankle,30),ankle,shift(ankle,11,1));
+    if (gear === db && pose !== "gobletDB") {
+      const hand = shift(shoulder,12,41);
+      art += arm(shoulder,shift(shoulder,9,21),hand)+weight(hand,db);
+    }
+    art += torso(shift(shoulder,squat ? 6 : 3,-18),shoulder,hip,female);
+    if (gear === bar) return art + arm(shoulder,shift(shoulder,23,0),shift(shoulder,6,-4)) + weight(shift(shoulder,6,-4),bar);
+    if (gear === db && pose !== "gobletDB") {
+      const hand = shift(shoulder,-9,43);
+      return art + arm(shoulder,shift(shoulder,-5,22),hand)+weight(hand,db);
+    }
+    const hand = shift(shoulder,20,1);
+    return art + arm(shoulder,shift(shoulder,10,20),hand) +
+      (gear === db ? verticalDB(hand) : weight(hand,gear));
+  }
+  function standingDB(pose,t,female) {
+    const press = pose === "pressAlt", lateral = pose === "sideOne", hammer = pose === "hammer";
+    const y = press ? 48 : 42;
+    let legs = "", arms = "";
+    for (const d of [-1,1]) {
+      const pt = (x,h) => [80+d*x,y+h];
+      legs += leg(pt(6,34),pt(10,106-y),pt(14,134-y),pt(21,135-y));
+      const active = t === d+1;
+      const s = pt(13,0);
+      let e = pt(19,21), w = pt(22,43);
+      if (press) {
+        e = active ? pt(19,-19) : pt(34,7);
+        w = active ? pt(21,-41) : pt(34,-15);
+      } else if (lateral && d===1) {
+        e = [e,pt(29,15),pt(35,-1)][t];
+        w = [w,pt(46,29),pt(57,1)][t];
+      } else if (hammer) {
+        w = [w,pt(28,20),pt(20,0)][t];
+      } else if (active) {
+        if (pose === "crossCurl") {
+          e = pt(10,20);
+          w = pt(-9,7);
+        } else w = pt(17,1);
+      }
+      arms += arm(s,e,w);
+      if (!lateral || d===1) arms += hammer || pose==="crossCurl" ? verticalDB(w) : weight(w,db);
+    }
+    return legs + frontTorso(y,female) + arms;
+  }
+  function profileDB(pose,t,female) {
+    const row = pose==="benchRow", bent = row || pose==="kickback";
+    const hip = bent ? [59,80] : [65,75], s = bent ? [94,65] : [65,37];
+    const head = shift(s,bent ? 16 : 2,bent ? -10 : -17);
+    let art = row ? platform(57,114,true) +
+      leg(hip,[67,105],[38,105],[30,111],far) + arm(s,[98,86],[101,107]) : "";
+    art += leg(hip,bent ? [68,106] : [66,105],[62,134],[75,135]);
+    const raise = (i,dx) => {
+      const start=shift(s,dx,0), elbow=polar(start,22,[84,44,0][i]);
+      const hand=polar(elbow,22,[80,40,-4][i]);
+      return arm(start,elbow,hand)+weight(hand,db);
+    };
+    if (pose==="frontAlt" || pose==="frontRaise") art+=raise(pose==="frontAlt" ? (t===0 ? 2 : 0) : t,10);
+    art += torso(head,s,hip,female);
+    if (pose==="frontAlt" || pose==="frontRaise") return art+raise(pose==="frontAlt" ? (t===2 ? 2 : 0) : t,-8);
+    const elbow = row ? [[93,87],[78,80],[72,60]][t]
+      : bent ? [73,73] : [60,16];
+    const hand = row ? [[93,109],[81,101],[74,82]][t]
+      : bent ? polar(elbow,22,[90,125,158][t]) : polar(elbow,21,[137,206,263][t]);
+    return art+arm(s,elbow,hand)+(pose==="overhead" ? verticalDB(hand) : weight(hand,db));
+  }
+  // Vista desde la cabecera del banco o de frente, con el torso inclinado.
+  function flyDB(t,female,bench) {
+    const y = bench ? 89 : 58;
+    let art = bench ? line([[80,107],[80,134]],steelDark,9)+line([[54,106],[106,106]],red,10)
+      : leg([74,78],[65,106],[61,134],[53,135])+leg([86,78],[95,106],[99,134],[107,135]);
+    art += line([[80,y],[80,y+(bench ? 5 : 15)]],shirt,26)+line([[62,y],[98,y]],shirt,13);
+    for (const d of [-1,1]) {
+      const shoulder=[80+17*d,y];
+      const angle=bench ? [-91,-52,-5][t] : [91,49,3][t];
+      const elbow=polar(shoulder,22,d===1 ? angle : 180-angle);
+      const wristAngle=angle+(bench ? -15 : 14);
+      const wrist=polar(elbow,22,d===1 ? wristAngle : 180-wristAngle);
+      art+=arm(shoulder,elbow,wrist)+verticalDB(wrist);
+    }
+    return art+athleteHead([80,y-4],[2,5],female);
+  }
   function frame(item, end, female, mid = false) {
+    const t = mid ? 1 : end ? 2 : 0;
+    switch(item.pose) {
+      case "sideStep": case "sumo": return wideStance(item,t,female);
+      case "forward": case "reverse": case "split": case "bulgarian":
+      case "boxSquat": case "frontBar": case "gobletDB": return splitStance(item,t,female);
+      case "pressAlt": case "hammer": case "crossCurl": case "curlAlt":
+      case "sideOne": return standingDB(item.pose,t,female);
+      case "frontRaise": case "frontAlt": case "kickback": case "benchRow":
+      case "overhead": return profileDB(item.pose,t,female);
+      case "benchFly": case "rearFly": return flyDB(t,female,item.pose==="benchFly");
+    }
     const { id, pose, gear } = item;
     if (pose === "stepUp") {
       const hip = end ? [93,57] : mid ? [77,67] : [62,82];
@@ -1438,7 +1633,7 @@ const exercises = (() => {
       <path d="M-13 30 H13" stroke="${aqua}" stroke-width="3"/></g>`;
   }
   // El encuadre abarca la repetición completa para evitar saltos entre poses.
-  const cropTop = { stepUp: -17, bench: 15, push: 49, plank: 64, row: 23, bridge: 67,
+  const cropTop = { overhead: -19, stepUp: -17, bench: 15, push: 49, plank: 64, row: 23, bridge: 67,
     crunch: 51, russianTwist: 33, hipThrust: 41, rollout: 42, seated: 6, kick: 9 };
   function viewBox({ pose }) {
     const top = cropTop[pose] ?? -9;

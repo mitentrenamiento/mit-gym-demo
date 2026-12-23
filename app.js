@@ -1,4 +1,4 @@
-const appBuild = "mit-56-b28f9cc9e836";
+const appBuild = "mit-57-2382143043f2";
 document.documentElement.classList.toggle("android", /Android/i.test(navigator.userAgent));
 const $ = (s) => document.querySelector(s),
   modal = $("dialog"),
