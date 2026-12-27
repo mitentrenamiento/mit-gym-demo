@@ -28,7 +28,10 @@ const fees = (() => {
       own.filter((x) => x.kind === "assign"),
       m,
     );
-    const rate = assignment?.plan
+    // Una reactivación vuelve a apuntar a las condiciones privadas de ese alumno.
+    const rate = personal(assignment?.plan)
+      ? current(own.filter(x => x.kind === "assign" && x.plan === assignment.plan && x.cents), m)
+      : assignment?.plan
       ? current(
           list.filter((x) => x.kind === "rate" && x.plan === assignment.plan),
           m,
@@ -157,7 +160,7 @@ const fees = (() => {
     const evt = { kind, month, day, by };
     if (kind === "rate") {
       if (
-        !/^[a-zA-Z0-9-]{1,50}$/.test(plan) ||
+        !/^[a-zA-Z0-9-]{1,50}$/.test(plan) || plan.startsWith("personal-") ||
         !title?.trim() ||
         title.length > 55 ||
         !Number.isSafeInteger(cents) ||
@@ -172,6 +175,13 @@ const fees = (() => {
     const { rate, paid } = due(list, student, month, day);
     if (paid && kind === "void") return { ...evt, student };
     if (paid) fail("Esa cuota ya está pagada.");
+    if (kind === "assign" && personal(plan)) {
+      if (by !== "coach") fail("Solo el entrenador puede personalizar la membresía.");
+      if (typeof title !== "string" || !title.trim() || title.trim().length > 55 ||
+          !Number.isSafeInteger(cents) || cents < 1 || cents > 99999999999)
+        fail("Revisá el nombre y el precio.");
+      return { ...evt, student, plan, title:title.trim(), cents };
+    }
     if (
       kind === "assign" &&
       (plan === "" || rates(list, month).some((x) => x.plan === plan))
@@ -197,7 +207,8 @@ const fees = (() => {
     { plan: "mit-2", title: "2 días por semana", cents: 3500000 },
     { plan: "mit-3", title: "3 días por semana", cents: 4200000 },
   ];
-  const quota = (plan) => (plan === "mit-2" ? 2 : plan === "mit-3" ? 3 : 0);
+  const personal = plan => typeof plan === "string" && /^personal-[1-7]$/.test(plan);
+  const quota = plan => personal(plan) ? Number(plan.at(-1)) : plan === "mit-2" ? 2 : plan === "mit-3" ? 3 : 0;
   const plus = (d, n) =>
     new Date(Date.parse(d + "T12:00Z") + 86400000 * n)
       .toISOString()
@@ -430,6 +441,7 @@ const fees = (() => {
   return {
     editClasses,
     offers,
+    personal,
     quota,
     plus,
     offset,

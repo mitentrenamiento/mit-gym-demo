@@ -234,6 +234,19 @@ dialog {
   max-width: 780px;
   margin: auto;
 }
+.studentPicker .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+.studentPicker select {
+  flex: 1 1 145px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
 .hero {
   position: relative;
   isolation: isolate;

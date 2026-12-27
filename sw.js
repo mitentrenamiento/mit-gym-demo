@@ -1,4 +1,4 @@
-const name = "mit-62-cf18f46e68a5";
+const name = "mit-63-cef3097bf04a";
 const catalogHash = "16d747f9b5853a0bcd34cf2e19eb009f6091685d9ff1e14e82a326ab984e50da";
 const catalogFile = "./exercises.js" + (catalogHash ? "?v=" + catalogHash : "");
 self.addEventListener("message", e => {
@@ -14,7 +14,7 @@ const files = [
   "./pilot.js",
   catalogFile,
   "./style.css",
-  "./style.css?v=58",
+  "./style.css?v=63",
   "./gym.jpg",
   "./mit-blue.svg",
   "./mit-white.svg",

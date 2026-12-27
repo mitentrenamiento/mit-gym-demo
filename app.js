@@ -1,4 +1,4 @@
-const appBuild = "mit-62-cf18f46e68a5";
+const appBuild = "mit-63-cef3097bf04a";
 if (/Android/i.test(navigator.userAgent)) {
   const root = document.documentElement;
   root.classList.add("android");
@@ -1500,7 +1500,7 @@ let nearTime = "18:00";
 const weeklyRates = () =>
   fees
     .rates(finance(), fees.today().slice(0, 7))
-    .filter((r) => fees.quota(r.plan))
+    .filter((r) => fees.quota(r.plan) && !fees.personal(r.plan))
     .sort((a, b) => fees.quota(a.plan) - fees.quota(b.plan));
 function subscriptions() {
   if (state.coach || consultation()) return "";
@@ -2280,10 +2280,11 @@ function studentFee() {
     billMonth,
   );
   const plan = paid || rate;
+  const personalInfo = personalTerms(plan);
   const history = finance()
     .filter((x) => x.student === person.id && ["pay", "void"].includes(x.kind))
     .reverse();
-  return `<section class="accounts">${monthBar()}<div class="feeCard">${feeStatus(status)}<h2>${plan ? esc(plan.title) : "Consultá al entrenador"}</h2>
+  return `<section class="accounts">${monthBar()}<div class="feeCard">${feeStatus(status)}<h2>${plan ? esc(plan.title) : "Consultá al entrenador"}</h2>${personalInfo}
  ${plan ? `<strong>${money(cents)}</strong><small>${paid ? esc(paid.method) + " · " + fmt(paid.day) : "Vence el 10 de " + monthLabel(billMonth)}</small>` : ""}</div>
  ${!paid && rate ? "<p>Pagá al entrenador en efectivo o por transferencia. Cuando confirme el pago, lo vas a ver en tu historial. Si ya pagaste, consultale antes de volver a pagar.</p>" : ""}
  </section>${subscriptions()}${whatsappOptions()}<section><h2>Historial de pagos</h2>${history.map(paymentLine).join("") || empty("No hay pagos registrados.")}</section>`;
@@ -2405,6 +2406,25 @@ function editRate(plan) {
       }),
   );
 }
+function personalTerms(rate) {
+  if (!fees.personal(rate?.plan)) return "";
+  const n=fees.quota(rate.plan);
+  return `<small>Personalizada · ${n} ${n===1?"día":"días"} por semana</small>`;
+}
+function editPersonalFee(id) {
+  const student=state.people.find(p=>p.id===id);
+  const {rate,paid}=fees.due(finance(),id,billMonth);
+  if (!isTrainer() || !student || student.membership || paid || billMonth<fees.today().slice(0,7)) return;
+  const existing=fees.personal(rate?.plan);
+  return popup(existing?"Editar membresía personalizada":"Membresía personalizada",
+    `<div class="financeForm"><strong>${esc(student.name)} · ${monthLabel(billMonth)}</strong>
+    <label>Nombre<input required name="title" maxlength="55" value="${existing?esc(rate.title):"Personalizada"}"></label>
+    ${field("Precio mensual en pesos","price",existing?rate.cents/100:"","number",'min="0.01" max="999999999.99" step="0.01" inputmode="decimal"')}
+    ${choices("Días por semana","days",["1","2","3","4","5","6","7"],String(fees.quota(rate?.plan)||2))}
+    <small>Solo para este alumno. Al guardar, queda confirmada desde el mes elegido y se mantiene hasta el próximo cambio. Reemplaza la membresía anterior y cualquier solicitud pendiente.</small></div>`,
+    d=>postFee({kind:"assign",student:id,plan:"personal-"+d.days,title:d.title.trim(),cents:Math.round(+d.price*100)}),
+    "Confirmar membresía");
+}
 function manageFee(id) {
   const student = state.people.find((p) => p.id === id);
   const list = finance(),
@@ -2416,8 +2436,9 @@ function manageFee(id) {
     .reverse();
   const period = monthLabel(billMonth);
   const body = `<div class="financeForm"><div class="head"><strong>${period}</strong>${feeStatus(status)}</div>
- ${cents ? `<p>${esc((paid || rate).title)} · <b>${money(cents)}</b></p>` : ""}
- ${!student.membership && !paid && billMonth >= m ? (rates.length ? `<label>Membresía desde este mes<select name="feePlan"><option value="">Sin membresía</option>${rates.map((r) => `<option value="${esc(r.plan)}" ${rate?.plan === r.plan ? "selected" : ""}>${esc(r.title)} · ${money(r.cents)}</option>`).join("")}</select></label><small>La selección se mantiene en los meses siguientes hasta el próximo cambio. Para una alta después del 10 podés seleccionar el mes siguiente desde Cuotas.</small>${btn("feeAssign:" + id, "Guardar membresía", "check", "soft")}` : empty("Creá una membresía para comenzar.")) : ""}
+ ${cents ? `<p>${esc((paid || rate).title)} · <b>${money(cents)}</b></p>${personalTerms(paid || rate)}` : ""}
+ ${isTrainer() && !student.membership && !paid && billMonth>=m ? btn("feePersonal:"+id,fees.personal(rate?.plan)?"Editar personalizada":"Membresía personalizada","pencil","soft") : ""}
+ ${!student.membership && !paid && billMonth >= m ? (rates.length ? `<label>Membresía desde este mes<select name="feePlan">${fees.personal(rate?.plan)?'<option value="keep" selected>Mantener personalizada</option>':""}<option value="">Sin membresía</option>${rates.map((r) => `<option value="${esc(r.plan)}" ${rate?.plan === r.plan ? "selected" : ""}>${esc(r.title)} · ${money(r.cents)}</option>`).join("")}</select></label><small>La selección se mantiene en los meses siguientes hasta el próximo cambio. Para una alta después del 10 podés seleccionar el mes siguiente desde Cuotas.</small>${btn("feeAssign:" + id, "Guardar membresía", "check", "soft")}` : empty("Creá una membresía para comenzar.")) : ""}
  ${paid ? btn("feeVoid:" + id, "Anular registro de pago", "undo-2", "outline") : rate && billMonth <= m ? btn("feePay:" + id, "Registrar pago", "wallet", "primary") : ""}
  ${history.length ? "<h2>Historial</h2>" + history.map(paymentLine).join("") : ""}</div>${lifecycleTools(student)}`;
   popup(student.name, body);
@@ -2455,6 +2476,8 @@ function feeAction(a, id, period) {
   }
   if (a === "feeRate") return editRate(id);
   if (a === "feePerson") return manageFee(id);
+  if (a === "feePersonal") return editPersonalFee(id);
+  if (a === "feeAssign" && modal.querySelector("[name=feePlan]").value==="keep") return manageFee(id);
   if (a === "feeAssign")
     return postFee({
       kind: "assign",
@@ -2632,7 +2655,7 @@ function render() {
   state.news = noticeStore.active(state.news);
   if (!page) reviewDay = fees.today();
   if (page === 6 && !isTrainer()) page = 0;
-  const overview = isTrainer() && managing() && page === 0;
+  const overview = isTrainer() && managing() && page <= 1;
   const self = state.coach && !managing();
   person = self
     ? state.personal
@@ -2648,6 +2671,7 @@ function render() {
     page === 1 && state.coach && state.personal && !state.admin
       ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", page < 6 && self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", page >= 6 || self ? "" : "chosen")}${btn("gym", "Gimnasio", "building-2", page === 6 ? "chosen" : "")}${btn("fees", "Cuotas", "wallet", page === 7 ? "chosen" : "")}</div>`
       : "";
+  const studentPicker = managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : "";
   const plans = () =>
     `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") + btn("restoreStudent","Recuperar acceso","key-round","soft") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small>${planDeadline(p)}<small>${p.minutes} min · ${p.items?.length ?? p.itemCount} ejercicio${(p.items?.length ?? p.itemCount) === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self && !consultation() && !pilot.expired(p) ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
@@ -2661,8 +2685,8 @@ function render() {
           .slice(0, 2),
       )}</b><span>${coach ? name : "Alumno"}</span>${icon("chevron-down")}`,
     )}</div></div></header>
-<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("welcome","Volver al inicio","arrow-left","link")}${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${cloud ? "" : btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${isTrainer() ? switcher : btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
-${consultation()?`<section class="modeInfo">Membresía · ${memberLabel(person)}. Podés consultar tu historial y cuotas. Para volver, hablá con el entrenador.</section>`:""}${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${gymContact()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
+<main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("welcome","Volver al inicio","arrow-left","link")}${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${cloud ? "" : btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${isTrainer() ? switcher : btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(!overview && studentPicker) || !key ? `<div class="actions">${overview ? "" : studentPicker}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
+${consultation()?`<section class="modeInfo">Membresía · ${memberLabel(person)}. Podés consultar tu historial y cuotas. Para volver, hablá con el entrenador.</section>`:""}${overview ? `<div class="single">${dashboard()}<section class="studentPicker"><h2>Elegí un alumno</h2><div class="actions">${studentPicker}</div></section>${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${gymContact()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${btn("installHelp","Instalar MIT","smartphone","link")}${btn("privacyInfo","Privacidad","shield","link")}${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("phone", "Ingresar con celular", "smartphone")}</footer></main>`;
   const summary=pendingPanel();
   if (summary) $("main").insertAdjacentHTML("afterbegin",summary);
@@ -3962,7 +3986,7 @@ document.onchange = (e) => {
   }
   if (e.target.id === "person") {
     selected = e.target.value;
-    if (!page && isTrainer() && managing()) page = 1;
+    activityMonth = activityDay = null;
     chooseMetric(state.people.find((p) => p.id === selected));
     planIndex = 0;
     render();
@@ -4013,7 +4037,7 @@ async function refresh() {
       if (before===next) {render();return;}
     }
     if (next === state) {
-      if (!page && reviewDay !== fees.today()) render();
+      if ((!page || (page===1 && isTrainer() && managing())) && reviewDay !== fees.today()) render();
       return;
     }
     const changedAttendance = next.rev === state.rev && next.people.some(
@@ -4037,7 +4061,7 @@ async function refresh() {
       render();
       for (const el of document.querySelectorAll(".rollCall"))
         if (expanded.has(el.dataset.slot)) el.open = true;
-    } else if (!page && !modal.open && reviewDay !== fees.today()) {
+    } else if ((!page || (page===1 && isTrainer() && managing())) && !modal.open && reviewDay !== fees.today()) {
       planIndex = 0;
       render();
     }
