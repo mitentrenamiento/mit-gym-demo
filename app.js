@@ -1,4 +1,4 @@
-const appBuild = "mit-63-cef3097bf04a";
+const appBuild = "mit-64-b16fc20b318c";
 if (/Android/i.test(navigator.userAgent)) {
   const root = document.documentElement;
   root.classList.add("android");
@@ -3607,8 +3607,6 @@ async function act(action, el) {
     case "mode":
       if (!state.coach || !state.personal || state.admin) return;
       studentPanel = id === "students";
-      page = 0;
-      focusGroup = "";
       planIndex = 0;
       chooseMetric(
         studentPanel
