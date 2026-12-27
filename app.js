@@ -1,4 +1,4 @@
-const appBuild = "mit-58-2ec9d9b6591d";
+const appBuild = "mit-59-00778c3ec72a";
 if (/Android/i.test(navigator.userAgent)) {
   const root = document.documentElement;
   root.classList.add("android");
@@ -887,7 +887,8 @@ async function save(action, data) {
       person.workouts ??= {};
       person.done = person.done.filter((x) => x !== token);
       if (rows) {
-        const { title, items } = person.plans.find((x) => x.id === planId);
+        const plan = person.plans.find((x) => x.id === planId);
+        const title = plan.title, items = pilot.sessionItems(plan,day);
         person.workouts[token] = { title, items, rows };
         person.done.push(token);
       } else delete person.workouts[token];
@@ -2774,7 +2775,9 @@ function moveFields(m) {
 const move = (
   m = {},
 ) => `<div class="move"><div class="head"><strong>Ejercicio</strong>${small("remove", "x", "Quitar ejercicio")}</div><div class="moveFields">${moveFields(m)}</div>
-<div class="dose">${number("Series", "sets", m.sets || 3)}${field("Reps o tiempo", "reps", m.reps || "10")}<label>Peso (kg)<input name="weight" type="number" min="0" step="any" inputmode="decimal" ${m.guide === "hipBody" ? 'disabled placeholder="Sin carga"' : 'placeholder="Opcional"'} value="${esc(m.weight ?? "")}"></label></div></div>`;
+${m.warmup ? '<small class="warmup">Entrada en calor</small>' : ""}${m.nextWeeks?.length ? "<small>Semana 1</small>" : ""}
+<div class="dose">${number("Series", "sets", m.sets || 3)}${field("Reps o tiempo", "reps", m.reps || "10")}<label>Peso (kg)<input name="weight" type="number" min="0" step="any" inputmode="decimal" ${m.guide === "hipBody" ? 'disabled placeholder="Sin carga"' : 'placeholder="Opcional"'} value="${esc(m.weight ?? "")}"></label></div>
+${(m.nextWeeks || []).map(([sets,reps],i)=>`<div class="dose weekDose"><small>Semana ${i+2}</small>${number("Series","weekSets",sets)}${field("Reps o tiempo","weekReps",reps)}</div>`).join("")}</div>`;
 function changeExercise(target) {
   const box = target.closest(".moveFields");
   if (!box) return;
@@ -2846,6 +2849,9 @@ function readExercise(row) {
     muscle: muscle || inferred?.muscle || "",
     equipment: equipment || inferred?.equipment || "",
     guide: value("reference") || inferred?.id || "",
+    ...(row.querySelector(".warmup") ? {warmup:true} : {}),
+    ...(row.querySelector(".weekDose") ? {nextWeeks:Array.from(row.querySelectorAll(".weekDose"),box=>
+      [+box.querySelector("[name=weekSets]").value,box.querySelector("[name=weekReps]").value.trim()])} : {}),
     sets: +value("sets"),
     reps,
     ...(weight ? { weight: +weight } : {}),
@@ -2884,7 +2890,7 @@ function sessionDetail(entry) {
 }
 function setFields(m) {
   const unit = doseUnit(m);
-  const instruction = String(m.reps ?? "").trim();
+  const instruction = String(m.reps ?? "").trim().replace(/\s*(?:\/|por)\s*lado$/i,"");
   // Una cantidad exacta se puede confirmar. Un rango sigue siendo una referencia.
   const amount =
     instruction.match(
@@ -2999,7 +3005,9 @@ function openWorkout(plan) {
   const editable = !view && !done;
   const saved = person.workouts?.[token];
   const snapshot = JSON.stringify(plan.items);
-  const items = done && saved ? saved.items : plan.items;
+  const items = done && saved ? saved.items : pilot.sessionItems(plan,day);
+  const weeks = Math.max(0,...plan.items.map(m=>m.nextWeeks?.length || 0))+1;
+  const week = Math.min(weeks,pilot.weekIndex(plan,day)+1);
   const collect = () =>
     Array.from(modal.querySelectorAll(".setGrid"), (grid) => {
       const nums = grid.querySelectorAll("input[type=number]");
@@ -3012,8 +3020,11 @@ function openWorkout(plan) {
   popup(
     plan.title,
     planDeadline(plan) +
+    (weeks>1 ? `<p class="deadline">Semana ${week} de ${weeks}</p>` : "") +
     (editable ? hydration + (state.coach ? "" : '<small class="presence" role="status"></small>') + restBar : "") +
-      items.map((m, i) => workoutItem(m, i, done, editable)).join("") +
+      items.map((m,i) => (m.warmup && !items[i-1]?.warmup ? "<h3>Entrada en calor</h3>" :
+        !m.warmup && items[i-1]?.warmup ? "<h3>Ejercicios principales</h3>" : "") +
+        workoutItem(m,i,done,editable)).join("") +
       (done && saved ? sessionDetail(token) : "") +
       (state.coach
         ? btn("plan:" + plan.id, "Editar plan", "pencil", "soft")
@@ -3180,7 +3191,7 @@ function workoutItem(m, i, done, editable) {
       : "";
   return `<div class="workItem"><label><span class="count">${i + 1}</span><strong>${esc(m.name)}</strong>${managing() || consultation() ? "" : `<input type="checkbox" ${done ? "disabled" : "required"} aria-label="Completar ${esc(m.name)}" ${done ? "checked" : ""}>`}</label>
  ${tags.length ? `<small>${tags.join(" · ")}</small>` : ""}<div class="prescription"><b>${+m.sets} ${+m.sets === 1 ? "serie" : "series"} × ${esc(reps)}</b>${weight}</div>
- ${exercises.guide(illustration, femaleFigure())}${illustration && illustration.name !== m.name ? `<small>Referencia · ${illustration.name}</small>` : ""}${editable ? setFields(m) : ""}</div>`;
+ ${exercises.guide(illustration, femaleFigure())}${illustration && illustration.name !== m.name && exercises.match({name:m.name}) !== illustration ? `<small>Referencia · ${illustration.name}</small>` : ""}${editable ? setFields(m) : ""}</div>`;
 }
 function update(collection, item, id) {
   return save(
@@ -3503,6 +3514,7 @@ async function act(action, el) {
               minutes: +d.minutes,
               days: new FormData(f).getAll("days").map(Number),
               assigned: p ? p.assigned || null : fees.today(),
+              ...(p?.items?.some(m=>m.nextWeeks) ? {weeklyEditor:true} : {}),
               ...(d.limited ? {weeks:+d.weeks,valid_from:d.renew ? fees.today() : p?.valid_from || fees.today()} : {weeks:null,valid_from:null}),
               items,
             },

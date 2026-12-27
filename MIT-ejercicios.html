@@ -113,6 +113,12 @@ const exercises = (() => {
   const hipMuscles = ["Glúteos", "Isquiotibiales"];
   const lungeMuscles = ["Cuádriceps", "Glúteos"];
   const targets = {
+    bridgePull:["Glúteos","Isquiotibiales","Espalda","Abdomen"],
+    seatedChin:["Espalda","Bíceps","Antebrazos"],
+    verticalToss:["Hombros","Cuádriceps","Glúteos"],
+    ankleMob:["Gemelos","Sóleo","Movilidad"],
+    catCow:["Espalda","Movilidad"], halo:["Hombros","Movilidad"],
+    swingMob:["Movilidad","Hombros","Flexores de cadera"],
     squat: lungeMuscles, free: lungeMuscles, goblet: lungeMuscles, front: lungeMuscles,
     hammer: ["Bíceps", "Antebrazos"], crossCurl: ["Bíceps", "Antebrazos"],
     rearFly: ["Hombros", "Espalda"], benchRow: ["Espalda", "Bíceps"],
@@ -165,6 +171,17 @@ const exercises = (() => {
   };
   const shrugCue = "Elevá los hombros hacia las orejas con los brazos extendidos y bajá despacio.";
   const cues = {
+    ankleMob: "Con el pie apoyado, llevá la rodilla al frente y luego ligeramente al costado. Cambiá de pie.",
+    catCow: "En cuatro apoyos, alterná entre redondear y extender suavemente la espalda.",
+    halo: "Pasá la pesa alrededor de la cabeza y volvé al frente. Repetí en ambos sentidos.",
+    swingMob: "Balanceá los brazos y las piernas de forma controlada. Alterná los lados.",
+    seatedChin: "Empezá en el piso bajo la barra. Con los talones apoyados, acercá el pecho a la barra y bajá con control.",
+    verticalToss: "Impulsá la pelota hacia arriba y recibila con ambas manos flexionando las rodillas.",
+    splitPallof: "En estocada, estirá los brazos desde el pecho y mantené la posición sin girar hacia el anclaje.",
+    bridgePull: "Elevá la cadera con un pie apoyado. Con ambas manos, llevá la mancuerna hacia atrás y volvé sobre el pecho. Alterná el apoyo.",
+    climber: "Desde la plancha alta, acercá una rodilla al pecho y alterná con la otra.",
+    plankPair: "Sostené el puente de frente y de cada lado, con el cuerpo alineado sobre el antebrazo.",
+    sitUps: "Con las rodillas flexionadas y los pies en el suelo, incorporá el torso y volvé con control.",
     stepUp: "Apoyá todo el pie sobre el cajón, subí con esa pierna y bajá con control. Alterná los lados.",
     lunge: "Avanzá un paso, bajá la rodilla de atrás y subí para dar el siguiente paso con la otra pierna.",
     lungeDB: "Con una mancuerna a cada lado, avanzá alternando las piernas y bajá la rodilla de atrás en cada paso.",
@@ -373,6 +390,17 @@ const exercises = (() => {
     ["plank", "Abdomen", body, "Plancha abdominal", "plank"],
     ["rollout", "Abdomen", "Rueda abdominal", "Roll out de rodillas", "rollout"],
     ["crunch", "Abdomen", body, "Crunch abdominal", "crunch"],
+    ["ankleMob", "Gemelos", body, "Flexión frontal y lateral de tobillo", "ankleMob"],
+    ["catCow", "Espalda", body, "Gato bueno gato malo", "catCow"],
+    ["halo", "Hombros", kb, "Halo", "halo"],
+    ["swingMob", "Movilidad", body, "Movilidad articular balanceo de brazos y piernas", "swingMob"],
+    ["seatedChin", "Espalda", "Barra fija", "Dominadas de sentado", "seatedChin"],
+    ["verticalToss", "Hombros", ball, "Lanzamiento vertical de pelota", "verticalToss"],
+    ["splitPallof", "Abdomen", band, "Pallof press en estocada", "splitPallof"],
+    ["bridgePull", "Glúteos", db, "Puente glúteo a 1 pie + pull over", "bridgePull"],
+    ["climber", "Abdomen", body, "Puente escalador", "climber"],
+    ["plankPair", "Abdomen", body, "Puente frontal y lateral", "plankPair"],
+    ["sitUps", "Abdomen", body, "Sit ups", "sitUps"],
     ["crunchBall", "Abdomen", ball, "Crunch con balón medicinal", "crunch"],
     ["russianTwist", "Abdomen", ball, "Giro ruso con balón medicinal", "russianTwist"],
     ["rope", "Cuerpo completo", "Soga para saltar", "Saltos con soga", "rope"],
@@ -499,6 +527,8 @@ const exercises = (() => {
     gear,
   }));
   const aliases = {
+    "sentadilla libre": "free",
+    "sentadilla copa": "goblet",
     "zancadas caminando": "lunge",
     "zancadas caminando con mancuernas": "lungeDB",
     "zancadas caminando con pesa rusa": "lungeKB",
@@ -1264,8 +1294,93 @@ const exercises = (() => {
     }
     return art+athleteHead([80,y-4],[2,5],female);
   }
+  function floorDrill(pose,t,female) {
+    const phase=t-1;
+    if (pose==="sitUps") {
+      const hip=[82,126], s=polar(hip,40,[180,224,274][t]);
+      const head=polar(s,17,[190,233,278][t]);
+      return leg(hip,[108,99],[124,134],[136,135])+
+        torso(head,s,hip,female,[5,t===2?1:-6])+
+        arm(s,shift(s,21,-7),shift(s,41,-12));
+    }
+    if (pose==="bridgePull") {
+      const hip=[[86,126],[84,113],[80,102]][t], s=[46,125];
+      const elbow=polar(s,22,[-85,-116,-151][t]);
+      const hand=polar(elbow,21,[-82,-111,-145][t]);
+      return leg(hip,[85,hip[1]-31],[110,hip[1]-36],[116,hip[1]-44],far)+
+        leg(hip,[111,96],[124,134],[136,135])+torso([28,125],s,hip,female,[3,-5])+
+        arm(s,elbow,hand)+weight(hand,db);
+    }
+    if (pose==="catCow") {
+      const s=[102,90], hip=[60,91], y=[111,90,69][t];
+      const path='M60 91 Q81 '+y+' 102 90';
+      return leg(hip,[61,131],[30,132],[19,135])+
+        '<path d="'+path+'" fill="none" stroke="'+shirt+'" stroke-linecap="round" stroke-width="18"/>'+
+        dot(hip,10)+arm(s,[104,111],[105,134])+
+        line([s,[116,89+phase*9]],skin,7)+athleteHead([119,89+phase*10],[6,phase*7],female);
+    }
+    if (pose==="climber" || pose==="plankPair") {
+      const plank=pose==="plankPair", s=[105,plank?111:91], h=[65,plank?120:106];
+      const straight=(color)=>leg(h,[39,121],[16,124],[22,135],color);
+      const tucked=(color)=>leg(h,[90,125],[59,131],[65,135],color);
+      if(plank && phase) {
+        const side=phase===1 ? "" : ' transform="translate(160 0) scale(-1 1)"';
+        return '<g'+side+'>'+straight(navy)+torso([124,107],s,h,female)+
+          arm(s,[106,134],[126,134])+arm(s,[105,90],[106,68])+'</g>';
+      }
+      return (plank?"":(phase===1?tucked(far):straight(far)))+
+        (phase===-1?tucked(navy):straight(navy))+torso([122,s[1]+4],s,h,female,[4,6])+
+        arm(s,[107,plank?134:113],plank?[127,134]:[108,134]);
+    }
+    if(pose==="seatedChin") {
+      const hip=[[65,126],[61,116],[61,103]][t], s=shift(hip,-4,-38);
+      const hand=[72,46];
+      return line([[21,135],[21,46],[72,46]],steelDark,5)+
+        leg(hip,joint(hip,[120,132],34),[120,132],[126,122])+
+        torso(shift(s,-2,-17),s,hip,female)+arm(s,joint(s,hand,23,1),hand)+dot(hand,5);
+    }
+  }
+  function standingDrill(pose,t,female) {
+    const d=t-1;
+    if(pose==="halo"){
+      const p=[[52,27],[80,12],[108,27]][t];
+      let arms="",legs="";
+      for (const side of [-1,1]){
+        legs+=leg([80+side*6,76],[80+side*11,106],[80+side*12,134],[80+side*18,135]);
+        const s=[80+side*13,42], hand=shift(p,side*5,1);
+        arms+=arm(s,joint(s,hand,23,-side),hand);
+      }
+      return legs+arms+weight(p,kb)+frontTorso(42,female);
+    }
+    if(pose==="swingMob"){
+      const h=[75,76],s=[75,38], k=polar(h,29,90+42*d),f=polar(k,28,96+41*d);
+      const e=polar(s,22,90-58*d);
+      return leg(h,[79,105],[79,134],[89,135],far)+leg(h,k,f,shift(f,11,1))+
+        torso([77,21],s,h,female)+arm(s,e,polar(e,22,82-56*d));
+    }
+    if(pose==="ankleMob"){
+      const f=[104,134],k=[[104,104],[118,108],[111,106]][t],h=shift(k,-29,3);
+      return leg(h,shift(h,-14,23),[38,127],[45,135],far)+leg(h,k,f,[117,135])+
+        torso(shift(h,6,-55),shift(h,4,-38),h,female)+arm(shift(h,4,-38),shift(h,17,-20),shift(k,-4,-6));
+    }
+    if(pose==="splitPallof"){
+      const h=[74,98],s=[74,59],w=[[86,66],[104,62],[118,60]][t];
+      return line([[18,134],[18,38]],steel,5)+line([[18,61],w],aqua,4)+
+        leg(h,[55,125],[25,126],[31,135],far)+leg(h,[105,102],[105,134],[117,135])+
+        torso([76,41],s,h,female)+arm(s,joint(s,w,23,-1),w)+dot(w,5,aqua);
+    }
+    if(pose==="verticalToss"){
+      const h=[[63,97],[75,79],[76,75]][t],s=shift(h,t?1:12,-37);
+      const w=[[98,61],[102,14],[103,12]][t];
+      return leg(h,joint(h,[81,134],30),[81,134],[93,135])+
+        torso(shift(s,2,-18),s,h,female,[6,-3])+arm(s,joint(s,w,23,-1),w)+
+        weight([[105,54],[111,4],[115,-24]][t],ball);
+    }
+  }
   function frame(item, end, female, mid = false) {
     const t = mid ? 1 : end ? 2 : 0;
+    const drill = floorDrill(item.pose,t,female) || standingDrill(item.pose,t,female);
+    if(drill) return drill;
     switch(item.pose) {
       case "sideStep": case "sumo": return wideStance(item,t,female);
       case "forward": case "reverse": case "split": case "bulgarian":
@@ -1735,7 +1850,8 @@ const exercises = (() => {
       <path d="M-13 30 H13" stroke="${aqua}" stroke-width="3"/></g>`;
   }
   // El encuadre abarca la repetición completa para evitar saltos entre poses.
-  const cropTop = { overhead: -19, stepUp: -17, bench: 15, push: 49, plank: 64, row: 23, bridge: 67,
+  const cropTop = { verticalToss:-42, sitUps:47, bridgePull:43, catCow:54, plankPair:48, climber:62,
+    overhead: -19, stepUp: -17, bench: 15, push: 49, plank: 64, row: 23, bridge: 67,
     crunch: 51, russianTwist: 33, hipThrust: 41, rollout: 42, seated: 6, kick: 9 };
   function viewBox({ pose }) {
     const top = cropTop[pose] ?? -9;

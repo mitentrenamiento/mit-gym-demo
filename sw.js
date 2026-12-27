@@ -1,4 +1,4 @@
-const name = "mit-58-2ec9d9b6591d";
+const name = "mit-59-00778c3ec72a";
 self.addEventListener("message", e => {
   if (e.data === "mit-build") e.source?.postMessage({build:name});
 });

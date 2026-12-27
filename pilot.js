@@ -69,6 +69,19 @@ const pilot = (() => {
   }
   const validUntil = p => p?.weeks && p.valid_from ? feesLib.plus(p.valid_from, p.weeks * 7 - 1) : null;
   const expired = (p,day = feesLib.today()) => !!p?.weeks && day > validUntil(p);
-  return {apply,kinds,locked,phone,validUntil,expired};
+  function weekIndex(p,day=feesLib.today()) {
+    const start=p.valid_from || p.assigned || day;
+    return Math.max(0,Math.floor((Date.parse(day)-Date.parse(start))/604800000)) || 0;
+  }
+  function sessionItems(p,day=feesLib.today()) {
+    const index=weekIndex(p,day);
+    return p.items.map(item=>{
+      if (!item.nextWeeks?.length) return item;
+      const {nextWeeks,...base}=item;
+      const dose=nextWeeks[Math.min(index,nextWeeks.length)-1];
+      return dose ? {...base,sets:dose[0],reps:dose[1]} : base;
+    });
+  }
+  return {apply,kinds,locked,phone,validUntil,expired,weekIndex,sessionItems};
 })();
 if (typeof module!=="undefined") module.exports=pilot;
