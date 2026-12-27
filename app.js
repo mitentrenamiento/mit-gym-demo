@@ -1,4 +1,4 @@
-const appBuild = "mit-60-a52c7498eb90";
+const appBuild = "mit-61-b7a16ab4f1b0";
 if (/Android/i.test(navigator.userAgent)) {
   const root = document.documentElement;
   root.classList.add("android");
@@ -3361,7 +3361,7 @@ function workoutItem(m, i, done, editable) {
       : "";
   return `<div class="workItem"><label><span class="count">${i + 1}</span><strong>${esc(m.name)}</strong>${managing() || consultation() ? "" : `<input type="checkbox" ${done ? "disabled" : "required"} aria-label="Completar ${esc(m.name)}" ${done ? "checked" : ""}>`}</label>
  ${tags.length ? `<small>${tags.join(" · ")}</small>` : ""}<div class="prescription"><b>${+m.sets} ${+m.sets === 1 ? "serie" : "series"} × ${esc(reps)}</b>${weight}</div>
- ${exercises.guide(illustration, femaleFigure())}${illustration && illustration.name !== m.name && exercises.match({name:m.name}) !== illustration ? `<small>Referencia · ${illustration.name}</small>` : ""}${editable ? setFields(m) : ""}</div>`;
+ ${exercises.guide(illustration, femaleFigure()) || (m.guide ? "<small>Falta esta guía en el celular. Al cerrar la rutina, tocá Buscar actualizaciones con conexión.</small>" : "<small>Ejercicio personalizado sin guía asignada.</small>")}${illustration && illustration.name !== m.name && exercises.match({name:m.name}) !== illustration ? `<small>Referencia · ${illustration.name}</small>` : ""}${editable ? setFields(m) : ""}</div>`;
 }
 function update(collection, item, id) {
   return save(

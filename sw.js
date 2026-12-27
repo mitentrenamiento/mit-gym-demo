@@ -1,4 +1,6 @@
-const name = "mit-60-a52c7498eb90";
+const name = "mit-61-b7a16ab4f1b0";
+const catalogHash = "89ad524dc1ae3bb6acccb878972478c173a1a1c1513eb41fc4e1a5f6f8c46183";
+const catalogFile = "./exercises.js" + (catalogHash ? "?v=" + catalogHash : "");
 self.addEventListener("message", e => {
   if (e.data === "mit-build") e.source?.postMessage({build:name});
 });
@@ -10,7 +12,7 @@ const files = [
   "./fees.js",
   "./notices.js",
   "./pilot.js",
-  "./exercises.js",
+  catalogFile,
   "./style.css",
   "./style.css?v=58",
   "./gym.jpg",
@@ -46,6 +48,18 @@ self.addEventListener("install", (e) => {
         const app = await caches.match(new URL("app.js", self.registration.scope).href, {cacheName:name});
         if (!app || !(await app.text()).includes('const appBuild = "' + name + '"'))
           throw Error("Publicación incompleta");
+        if (catalogHash) {
+          const cache = await caches.open(name);
+          const file = await cache.match(catalogFile);
+          const bytes = new TextEncoder().encode((await file.text()).replaceAll("\r\n","\n"));
+          const digest = await crypto.subtle.digest("SHA-256", bytes);
+          const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,"0")).join("");
+          if (hash !== catalogHash) throw Error("Catálogo incompleto");
+          for (const path of ["./","./index.html"]) {
+            const html = await (await cache.match(path)).text();
+            if (!html.includes("exercises.js?v="+catalogHash)) throw Error("Catálogo desactualizado");
+          }
+        }
         return self.skipWaiting();
       }),
   );

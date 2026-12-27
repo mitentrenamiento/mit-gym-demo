@@ -123,6 +123,7 @@ const exercises = (() => {
     hammer: ["Bíceps", "Antebrazos"], crossCurl: ["Bíceps", "Antebrazos"],
     rearFly: ["Hombros", "Espalda"], benchRow: ["Espalda", "Bíceps"],
     pressAlt: ["Hombros", "Tríceps"],
+    arnold: ["Hombros", "Tríceps"],
     stepUp: lungeMuscles,
     lunge: lungeMuscles,
     lungeDB: lungeMuscles,
@@ -232,6 +233,7 @@ const exercises = (() => {
     frontAlt: "Elevá un brazo al frente hasta la altura del hombro. Bajalo antes de levantar el otro.",
     sideOne: "Elevá una mancuerna hacia el costado con el codo algo flexionado. Bajá con control y cambiá de lado.",
     pressAlt: "Desde los hombros, empujá una mancuerna hacia arriba mientras la otra espera. Bajá y alterná.",
+    arnold: "Empezá con las palmas hacia vos. Abrí los codos y girá las palmas hacia adelante mientras subís las mancuernas. Volvé con control.",
     rearFly: "Incliná el torso desde la cadera y abrí los brazos hacia los costados con los codos algo flexionados.",
     hammer: "Con las palmas enfrentadas y los codos junto al cuerpo, acercá las mancuernas a los hombros y bajá.",
     curlAlt: "Con la palma hacia arriba, flexioná un codo sin mover el brazo. Bajá y repetí del otro lado.",
@@ -309,6 +311,7 @@ const exercises = (() => {
     ["chin", "Espalda", "Barra fija", "Dominadas", "chin"],
     ["press", "Hombros", bar, "Press militar", "press"],
     ["shoulder", "Hombros", db, "Press de hombros", "press"],
+    ["arnold", "Hombros", db, "Press Arnold", "arnold"],
     ["lateral", "Hombros", db, "Elevaciones laterales", "lateral"],
     ["shrugDB", "Trapecios", db, "Encogimientos de hombros con mancuernas", "shrug"],
     ["shrugBar", "Trapecios", bar, "Encogimientos de hombros con barra", "shrug"],
@@ -529,6 +532,7 @@ const exercises = (() => {
   const aliases = {
     "sentadilla libre": "free",
     "sentadilla copa": "goblet",
+    "press arnold con mancuernas": "arnold",
     "zancadas caminando": "lunge",
     "zancadas caminando con mancuernas": "lungeDB",
     "zancadas caminando con pesa rusa": "lungeKB",
@@ -561,14 +565,18 @@ const exercises = (() => {
     flexiones: "push",
     "prensa de piernas": "legpress",
   };
+  const normalize = value => String(value ?? "").normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toLowerCase();
+  const byId = new Map(catalog.map(x => [normalize(x.id), x]));
+  const byName = new Map(catalog.map(x => [normalize(x.name), x]));
+  for (const [name,id] of Object.entries(aliases))
+    if (!byName.has(normalize(name))) byName.set(normalize(name), byId.get(normalize(id)));
   function match(m) {
-    if (m.guide !== undefined) return catalog.find((x) => x.id === m.guide);
-    const key = String(m.name || "")
-      .trim()
-      .toLowerCase();
-    return catalog.find(
-      (x) => x.name.toLowerCase() === key || x.id === aliases[key],
-    );
+    const reference = byId.get(normalize(m.guide));
+    if (reference) return reference;
+    const inferred = byName.get(normalize(m.name));
+    if (m.equipment && normalize(m.equipment) !== normalize(inferred?.equipment)) return;
+    return inferred;
   }
   const navy = "#06364d",
     shirt = "#1684a0",
@@ -1229,7 +1237,7 @@ const exercises = (() => {
       (gear === db ? verticalDB(hand) : weight(hand,gear));
   }
   function standingDB(pose,t,female) {
-    const press = pose === "pressAlt", lateral = pose === "sideOne", hammer = pose === "hammer";
+    const press = pose === "pressAlt" || pose === "arnold", lateral = pose === "sideOne", hammer = pose === "hammer";
     const y = press ? 48 : 42;
     let legs = "", arms = "";
     for (const d of [-1,1]) {
@@ -1238,7 +1246,14 @@ const exercises = (() => {
       const active = t === d+1;
       const s = pt(13,0);
       let e = pt(19,21), w = pt(22,43);
-      if (press) {
+      if (pose === "arnold") {
+        e = [pt(11,18),pt(34,0),pt(18,-21)][t];
+        w = [pt(11,-4),pt(34,-22),pt(19,-43)][t];
+        arms += arm(s,e,w) +
+          (t === 1 ? dot(w,7) + dot(w,3,steel) : weight(w,db)) +
+          dot(shift(w,t === 0 ? -4*d : 4*d,0),2.6,skin);
+        continue;
+      } else if (press) {
         e = active ? pt(19,-19) : pt(34,7);
         w = active ? pt(21,-41) : pt(34,-15);
       } else if (lateral && d===1) {
@@ -1385,7 +1400,7 @@ const exercises = (() => {
       case "sideStep": case "sumo": return wideStance(item,t,female);
       case "forward": case "reverse": case "split": case "bulgarian":
       case "boxSquat": case "frontBar": case "gobletDB": return splitStance(item,t,female);
-      case "pressAlt": case "hammer": case "crossCurl": case "curlAlt":
+      case "arnold": case "pressAlt": case "hammer": case "crossCurl": case "curlAlt":
       case "sideOne": return standingDB(item.pose,t,female);
       case "frontRaise": case "frontAlt": case "kickback": case "benchRow":
       case "overhead": return profileDB(item.pose,t,female);
