@@ -810,16 +810,22 @@ body > [role="status"]:not(:empty) {
   }
 }
 @media (max-width: 780px) {
-  body {
-    --nav-clearance: max(6px, env(safe-area-inset-bottom, 0px));
+  html {
+    --top-inset: env(safe-area-inset-top, 0px);
+    --bottom-inset: env(safe-area-inset-bottom, 0px);
+    --nav-clearance: var(--bottom-inset);
   }
-  /* Algunos Android superponen las tres teclas aunque informen un inset de cero. */
-  html.android body {
-    --nav-clearance: max(52px, env(safe-area-inset-bottom, 0px));
+  /* Solo si la ventana instalada llega a ambos bordes sin informar zonas seguras. */
+  html.system-overlay {
+    --top-inset: 28px;
+    --nav-clearance: 48px;
+  }
+  header {
+    padding-top: var(--top-inset);
   }
   html.android dialog {
     margin-block: auto calc(var(--nav-clearance) + 8px);
-    max-height: calc(100dvh - var(--nav-clearance) - 28px);
+    max-height: calc(100dvh - var(--top-inset) - var(--nav-clearance) - 28px);
   }
   html.android .accessBox { padding-bottom: calc(var(--nav-clearance) + 12px); }
   nav {
@@ -837,7 +843,7 @@ body > [role="status"]:not(:empty) {
     font-size: 10px;
     flex-direction: column;
     gap: 5px;
-    padding: 13px 3px;
+    padding: 12px 3px;
     flex: 1;
   }
   nav svg {
@@ -852,7 +858,9 @@ body > [role="status"]:not(:empty) {
     display: block;
   }
   header > div {
-    height: 90px;
+    position: relative;
+    min-height: 90px;
+    height: auto;
   }
   main {
     max-width: 580px;
@@ -1295,7 +1303,8 @@ html[data-demo] footer {
   .brand {
     position: absolute;
     left: 50%;
-    transform: translateX(-50%);
+    top: 50%;
+    transform: translate(-50%, -50%);
     z-index: 1;
   }
   .profile {
@@ -2244,8 +2253,7 @@ html[data-demo] footer {
 @media (max-width:780px) {
   main {padding-bottom:calc(88px + var(--nav-clearance))}
   body > [role="status"]:not(:empty) {bottom:calc(80px + var(--nav-clearance))}
-  html {scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom,0px))}
-  html.android {scroll-padding-bottom:140px}
+  html {scroll-padding-bottom:calc(88px + var(--nav-clearance))}
 }
 .turns .head label {
   font-size: 12px;
@@ -2448,7 +2456,7 @@ body:has(.gateway),body:has(.splash) {background:var(--brand)}
 .accessLinks button {min-height:42px}
 @media(max-width:760px) {
   .gateway {grid-template-columns:100%;align-content:center}
-  .gymPhoto {padding:calc(20px + env(safe-area-inset-top)) 0 0}
+  .gymPhoto {padding:calc(20px + var(--top-inset, env(safe-area-inset-top))) 0 0}
   .gymPhoto img {width:min(75%,clamp(176px,33vh,290px))}
   .accessBox {padding-top:clamp(22px,5vh,48px)}
   .accessBody h1 {font-size:35px}

@@ -1,5 +1,22 @@
-const appBuild = "mit-57-2382143043f2";
-document.documentElement.classList.toggle("android", /Android/i.test(navigator.userAgent));
+const appBuild = "mit-58-2ec9d9b6591d";
+if (/Android/i.test(navigator.userAgent)) {
+  const root = document.documentElement;
+  root.classList.add("android");
+  const installed = matchMedia("(display-mode: standalone)");
+  // Algunos Android instalados dibujan detrás de las dos barras sin reportar insets.
+  function fitSystemBars() {
+    root.classList.remove("system-overlay");
+    if (!installed.matches || innerWidth > 780 || innerWidth >= innerHeight ||
+        Math.abs(screen.height - innerHeight) > 2) return;
+    const css = getComputedStyle(root);
+    if (parseFloat(css.getPropertyValue("--top-inset")) === 0 &&
+        parseFloat(css.getPropertyValue("--bottom-inset")) === 0)
+      root.classList.add("system-overlay");
+  }
+  fitSystemBars();
+  addEventListener("resize", fitSystemBars);
+  installed.addEventListener("change", fitSystemBars);
+}
 const $ = (s) => document.querySelector(s),
   modal = $("dialog"),
   uid = () => crypto.randomUUID();
