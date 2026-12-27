@@ -1,4 +1,4 @@
-const name = "mit-59-00778c3ec72a";
+const name = "mit-60-a52c7498eb90";
 self.addEventListener("message", e => {
   if (e.data === "mit-build") e.source?.postMessage({build:name});
 });
@@ -67,9 +67,12 @@ self.addEventListener("activate", (e) => {
 });
 self.addEventListener("fetch", (e) => {
   const req = e.request;
-  if (req.method !== "GET" || !paths.has(req.url)) return;
+  if (req.method !== "GET") return;
+  const url=new URL(req.url);
+  if (req.mode==="navigate") url.search="";
+  if (!paths.has(url.href)) return;
   e.respondWith(
-    caches.match(req, { cacheName: name }).then((hit) => hit || fetch(req)),
+    caches.match(url.href, { cacheName: name }).then((hit) => hit || fetch(req)),
   );
 });
 async function recordMail() {

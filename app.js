@@ -1,4 +1,4 @@
-const appBuild = "mit-59-00778c3ec72a";
+const appBuild = "mit-60-a52c7498eb90";
 if (/Android/i.test(navigator.userAgent)) {
   const root = document.documentElement;
   root.classList.add("android");
@@ -274,6 +274,147 @@ function toast(t) {
 }
 let syncing = false,
   networkIssue = false;
+// Nunca usar la copia de entrenamiento como respuesta de sincronización:
+// no contiene claves, fichas, datos de cobro ni el panel de alumnos.
+const trainingKey = sessionKey + ":plans:v1";
+const queuePrefix = sessionKey + ":outbox:";
+const ownerOf = data => data.admin ? null : data.coach ? data.personal : data.people?.[0];
+const currentSession = auth => !!auth && key === auth && localStorage.getItem(sessionKey) === auth;
+let cachedSource, storageWarning = false;
+function cacheTraining() {
+  if (!currentSession(key) || state === demo || state.localTraining || cachedSource === state) return;
+  const owner = ownerOf(state);
+  if (!owner?.plans || owner.plans.some(p=>!p.items)) {
+    localStorage.removeItem(trainingKey);
+    return;
+  }
+  const {id,plans,membership} = owner;
+  const saved = {coach:state.coach, saved:fees.today(), owner:{
+    id, plans, membership:membership ? {kind:membership.kind || "paused"} : null,
+    profile:{sex:owner.profile?.sex}, done:owner.done.filter(x=>x.endsWith(fees.today()))
+  }};
+  try {
+    localStorage.setItem(trainingKey,JSON.stringify(saved));
+    cachedSource=state;
+    storageWarning=false;
+  } catch {
+    localStorage.removeItem(trainingKey);
+    storageWarning=true;
+  }
+}
+function clearTraining(keepPending=false) {
+  localStorage.removeItem(trainingKey);
+  cachedSource=null;
+  if (!keepPending && state!==demo) for(const q of pending()) localStorage.removeItem(queueKey(q.id,q.plan.id,q.day));
+}
+function restoreTraining() {
+  if (!currentSession(key)) return false;
+  let stored;
+  try { stored=JSON.parse(localStorage.getItem(trainingKey)); } catch { return false; }
+  if (!stored?.owner?.id || !Array.isArray(stored.owner.plans)) return false;
+  const {coach,owner,saved}=stored;
+  state={localTraining:true, rev:-1, saved, coach, personal:coach?owner:null,
+    people:coach?[]:[owner], classes:[], news:[]};
+  studentPanel=false;
+  page=1;
+  render();
+  return true;
+}
+const queueKey=(id,pid,day)=>queuePrefix+id+":"+pid+":"+day;
+function pending(owner=state===demo ? null : ownerOf(state)) {
+  if (!owner || !key) return [];
+  return Object.keys(localStorage).filter(k=>k.startsWith(queuePrefix+owner.id+":")).map(k=>{
+    try { return JSON.parse(localStorage.getItem(k)); } catch { return null; }
+  }).filter(x=>x?.id===owner.id).sort((a,b)=>a.day.localeCompare(b.day));
+}
+function rememberWorkout(owner,plan,day,time,rows) {
+  if (!currentSession(key) || owner.id!==ownerOf(state)?.id) throw Error("Cambió la sesión.");
+  const name=queueKey(owner.id,plan.id,day);
+  const old=JSON.parse(localStorage.getItem(name));
+  if (old?.rows) {
+    if (rows) throw Error("Esta rutina ya está pendiente de sincronización.");
+    return;
+  }
+  const record={id:owner.id,plan,day,time:old?.time || time,rows,coach:!!state.coach};
+  try { localStorage.setItem(name,JSON.stringify(record)); }
+  catch { throw Error("No hay espacio para guardar. Mantené la rutina abierta y volvé a intentar con conexión."); }
+}
+function showPending(q) {
+  const items=pilot.sessionItems(q.plan,q.day);
+  popup(q.plan.title,`<p>${when(q.day)} · ${esc(q.time)} · Guardado en este celular</p>`+
+    (q.error ? `<p class="error">${esc(q.error)}</p>` : "")+
+    (q.rows ? items.map((m,i)=>`<p><b>${esc(m.name)}</b><br>${q.rows[i].map(([n,kg])=>esc(n??"—")+" "+doseUnit(m)+(kg==null?"":" · "+esc(kg)+" kg")).join("<br>")}</p>`).join("") : "<p>Asistencia pendiente</p>")+
+    '<p>MIT volverá a intentar la sincronización cuando haya conexión. Si el plan cambió, consultá al entrenador.</p>'+
+    btn("close","Cerrar","","soft")+(q.error ? btn("dropPending:"+q.plan.id+":"+q.day,"Descartar copia local","trash-2","link") : ""));
+}
+function pendingPanel() {
+  const jobs=pending();
+  if (!jobs.length && !storageWarning) return "";
+  return '<section class="offlineQueue"><strong>'+(storageWarning?"No hay espacio para descargar los planes.":"Pendiente de sincronización")+'</strong>'+
+    jobs.map(q=>`<div class="row"><span class="grow">${esc(q.plan.title)}<small>${when(q.day)} · ${q.rows?"Rutina completa":"Asistencia"}</small>${q.error?`<small>${esc(q.error)}</small>`:""}</span>${btn("pending:"+q.plan.id+":"+q.day,"Ver","eye","soft")}</div>`).join("")+
+    (jobs.length?btn("retry","Sincronizar","refresh-cw","link"):"")+'</section>';
+}
+function renderTraining() {
+  person=ownerOf(state);
+  const today=fees.today(), jobs=pending(person);
+  $("#root").innerHTML=`<main class="offlineTraining">
+    <div class="welcome"><img src="mit-blue.svg" alt="MIT" width="76"><b>Modo sin conexión</b></div>
+    <h1>Mis planes</h1><p>Guardados el ${when(state.saved)}. Al recuperar señal, abrí MIT para sincronizar.</p>
+    ${pendingPanel()}<section>${person.plans.map(plan=>{
+      const waiting=jobs.some(q=>q.rows && q.day===today && q.plan.id===plan.id);
+      const done=person.done.includes(plan.id+today);
+      const read=consultation() || pilot.expired(plan,today);
+      return `<div class="row"><div class="grow"><strong>${esc(plan.title)}</strong>
+        <small>${weekLabel(plan)} · ${plan.minutes} min</small>${planDeadline(plan)}</div>
+        ${btn("work:"+plan.id,waiting?"Guardada":done?"Completada":read?"Ver rutina":"Empezar",read||waiting||done?"eye":"play","primary")}</div>`;
+    }).join("")||empty("No tenés planes descargados.")}</section>
+    <p>Para consultar turnos, avisos y cuotas o hacer cambios, conectate a internet.</p>
+    <footer>${btn("retry","Reconectar","refresh-cw","soft")}${btn("logout","Cerrar sesión","log-out","link")}</footer></main>`;
+  lucide.createIcons();
+}
+function samePrescription(a,b) {
+  return !!b && a.valid_from===b.valid_from && a.assigned===b.assigned &&
+    JSON.stringify(a.items)===JSON.stringify(b.items);
+}
+async function sendPending(latest,auth) {
+  const jobs=pending(ownerOf(latest));
+  let sent=0;
+  for(const q of jobs) {
+    const name=queueKey(q.id,q.plan.id,q.day);
+    const original=localStorage.getItem(name);
+    if (!currentSession(auth) || !original || JSON.stringify(q)!==original) continue;
+    const owner=ownerOf(latest);
+    if (owner?.id!==q.id || !!latest.coach!==q.coach) continue;
+    const data=[q.plan.id,q.day];
+    try {
+      const plan=owner.plans.find(p=>p.id===q.plan.id);
+      if (!samePrescription(q.plan,plan) || pilot.expired(plan,q.day))
+        throw Error("El plan cambió. Conservamos tu registro para que lo revises con el entrenador.");
+      if (!q.coach && !owner.attendance?.[q.day]) {
+        const mark=await request({action:"start_plan",id:q.id,data,offline:q.time},auth);
+        if (!mark?.time) throw Error("No se pudo confirmar la asistencia.");
+        latest=await request({sync:1},auth);
+      }
+      if (q.rows) {
+        if (!currentSession(auth)) break;
+        if (!samePrescription(q.plan,ownerOf(latest)?.plans.find(p=>p.id===q.plan.id)))
+          throw Error("El plan cambió. Consultá al entrenador.");
+        latest=await request({action:"workout",id:q.id,data:[...data,q.rows],offline:q.time,rev:latest.rev},auth);
+      }
+      if (currentSession(auth) && localStorage.getItem(name)===original) {
+        localStorage.removeItem(name);
+        sent++;
+      }
+    } catch(e) {
+      if (!currentSession(auth) || e.network) throw e;
+      if (localStorage.getItem(name)===original && !q.error) {
+        try { localStorage.setItem(name,JSON.stringify({...q,error:e.message})); } catch {}
+      }
+    }
+  }
+  if (sent) toast(pending(ownerOf(latest)).length?"Se sincronizaron algunos registros":"Sincronización completada");
+  return latest;
+}
 function connection(problem) {
   networkIssue = problem;
   const bar = $("#network");
@@ -282,7 +423,7 @@ function connection(problem) {
   bar.querySelector("span").textContent = problem
     ? navigator.onLine
       ? "No se pudo actualizar. Revisá la conexión."
-      : "Sin conexión. Revisá el estado de los cambios al volver."
+      : key && localStorage.getItem(trainingKey) ? "Sin conexión · Tus planes están en este celular." : "Sin conexión. Volvé a intentar cuando tengas señal."
     : "";
 }
 let exploring = publicDemo;
@@ -334,9 +475,7 @@ async function exchange(url, options) {
     return { r, result };
   } catch {
     connection(true);
-    throw Error(
-      "No se pudo confirmar la operación. Revisá la conexión y el estado antes de volver a intentar.",
-    );
+    throw Object.assign(Error("No se pudo confirmar la operación. Revisá la conexión y el estado antes de volver a intentar."),{network:true});
   } finally {
     clearTimeout(timeout);
   }
@@ -354,7 +493,7 @@ function applySync(base, { delta, removed, tags, ...fields }) {
     for (const [slot, visits] of Object.entries(p.attendance || {})) {
       for (const visit of visits.split(",")) {
         attendance[visit.slice(0, 10)] = {
-          time: visit.slice(10),
+          time: visit.slice(10,15), offline: visit.endsWith("*"),
           slot: slot === "-" ? null : slot,
         };
       }
@@ -390,6 +529,7 @@ async function request(body = {}, auth = key) {
   if (auth && (result.error || result.message) === "Clave de acceso inválida") {
     removeAccess(auth);
     if (key === auth) {
+      clearTraining(true);
       clearWorkoutDrafts();
       localStorage.removeItem(pushFlag);
       key = "";
@@ -403,7 +543,7 @@ async function request(body = {}, auth = key) {
       modal.close();
       modal.replaceChildren();
       render();
-      toast("La sesión se cerró. Volvé a ingresar.");
+      toast("Sesión cerrada. Ingresá con la misma cuenta para sincronizar los pendientes.");
     }
     throw Error("Acceso inactivo. Elegí Recuperar acceso.");
   }
@@ -456,6 +596,7 @@ function enterSession(token, result) {
   modal.close();
   render();
   if (!state.coach && person?.phone && !person.profile) editProfile();
+  else if (pending().length) refresh();
 }
 function removeAccess(token) {
   if (!token) return;
@@ -503,6 +644,7 @@ function confirmBlock(self) {
         data: [],
       });
       if (!result.revoked) throw Error("No se pudo desvincular el celular.");
+      clearTraining();
       clearWorkoutDrafts();
       await stopPush().catch(() => {});
       removeAccess(key);
@@ -525,7 +667,7 @@ function privacyText() {
   <p>Para crear tu cuenta necesitamos nombre, celular y clave. El número no se verifica por SMS. Usamos tus datos para administrar membresías, cuotas, reservas y asistencia. Sin esos datos no podemos darte acceso.</p>
   <p>La ficha incluye edad, sexo, peso, altura, objetivos y medidas opcionales para adaptar tus planes y seguir tu evolución. Podés consultar al entrenador antes de completarla. No incluyas diagnósticos ni información médica en texto libre.</p>
   <p>El entrenador accede a la ficha, la actividad y las aperturas de avisos. Administración accede a la actividad, planes, mediciones y cuotas. En Récords se comparte el alias, categoría y marca con los usuarios del gimnasio. Empezar una rutina registra asistencia, incluso sin turno.</p>
-  <p>Guardamos los datos en Supabase (São Paulo, Brasil). El celular conserva la sesión y borradores. Los avisos del gimnasio duran 24 horas. Las notificaciones del dispositivo y WhatsApp son opcionales.</p>
+  <p>Guardamos los datos en Supabase (São Paulo, Brasil). El celular conserva la sesión, tus planes personales, los borradores y los entrenamientos pendientes de sincronizar. Al cerrar sesión se eliminan esas copias. Los avisos del gimnasio duran 24 horas. Las notificaciones del dispositivo y WhatsApp son opcionales.</p>
   <p>La pausa y la baja mantienen el historial. Para consultar, corregir o pedir la eliminación de tu cuenta o retirar el consentimiento, usá tu perfil o escribí al responsable. Se verifica la identidad antes de eliminar. Quedan movimientos contables sin nombre ni celular y pueden quedar copias privadas hasta su rotación.</p>
   <small>Versión 1 · <a href="https://www.argentina.gob.ar/normativa/nacional/ley-25326-64790/actualizacion" target="_blank" rel="noopener">Ley 25.326</a></small></div>`;
 }
@@ -723,6 +865,7 @@ function accessPhone(mode = "signin", phone = "") {
         result = await request({}, session);
       } catch (err) {
         if (networkIssue) {
+          clearTraining(true);
           key = session;
           localStorage.setItem(sessionKey, key);
           modal.close();
@@ -1072,7 +1215,7 @@ function activityCalendar() {
         ? "<strong>" +
           fmt(active, { weekday: "long", day: "numeric", month: "long" }) +
           "</strong>" +
-          (person.attendance?.[active] ? `<small>Presente · ${esc(person.attendance[active].time)} · ${person.attendance[active].slot ? "Con turno" : "Sin turno"}</small>` : "") +
+          (person.attendance?.[active] ? `<small>Presente · ${esc(person.attendance[active].time)}${person.attendance[active].offline?" · Sin conexión":""} · ${person.attendance[active].slot ? "Con turno" : "Sin turno"}</small>` : "") +
           (days.get(active).map(sessionDetail).join("") || "<small>Sin rutinas completadas.</small>")
         : "Sin actividad este mes."
     }</div>
@@ -1409,7 +1552,7 @@ function rollCall(c, rows) {
       const mark = marked(p);
       const { total, walkIns } = weeklyVisits(p, day);
       const limit = fees.quota(fees.due(finance(), p.id, day.slice(0, 7)).rate?.plan);
-      return `<div><span>${esc(p.name)}<small>${total} esta semana${walkIns ? " · " + walkIns + " sin turno" : ""}</small>${limit && total > limit ? `<strong class="aboveLimit">Superó el plan de ${limit} días</strong>` : ""}</span>${mark ? `<b>Presente · ${esc(mark.time)}</b>` : "<small>Sin registro</small>"}</div>`;
+      return `<div><span>${esc(p.name)}<small>${total} esta semana${walkIns ? " · " + walkIns + " sin turno" : ""}</small>${limit && total > limit ? `<strong class="aboveLimit">Superó el plan de ${limit} días</strong>` : ""}</span>${mark ? `<b>Presente · ${esc(mark.time)}${mark.offline?" · Sin conexión":""}</b>` : "<small>Sin registro</small>"}</div>`;
     }).join("")}
     <small>Se registra al empezar la primera rutina del día.</small></details>`;
 }
@@ -2383,7 +2526,7 @@ function followUp(today = fees.today()) {
         add(
           "today",
           [
-            p.attendance?.[today] && ("Presente · " + p.attendance[today].time +
+            p.attendance?.[today] && ("Presente · " + p.attendance[today].time + (p.attendance[today].offline?" · Sin conexión":"") +
               (p.attendance[today].slot ? "" : " · Sin turno, recordarle reservar")),
             scheduled.length ? (pending.length
               ? "Pendiente · " + pending.map((x) => x.title).join(", ")
@@ -2483,6 +2626,8 @@ function openFollow(action) {
   if (group === "new" && !student.plans.length) return act("plan");
 }
 function render() {
+  if (key && state.localTraining) return renderTraining();
+  cacheTraining();
   if (!key && !exploring) return welcomeScreen();
   state.news = noticeStore.active(state.news);
   if (!page) reviewDay = fees.today();
@@ -2519,6 +2664,8 @@ function render() {
 <main>${!publicDemo && !key ? `<div class="head cloudLogin"><strong>Modo demo · Datos de ejemplo</strong>${btn("welcome","Volver al inicio","arrow-left","link")}${btn("phone", "Celular y clave", "smartphone", "primary")}${btn("signup", "Registrarme", "user-plus", "soft")}${cloud ? "" : btn("login", "Acceso con clave de MIT", "key-round", "outline")}${btn("installHelp","Instalar en el celular","smartphone","link")}</div>` : ""}${isTrainer() ? switcher : btn("fees", coach ? "Administración" : "Mi cuota", "wallet", page === 7 ? "primary feeEntry" : "soft feeEntry")}<div class="welcome"><div><div class="date">${fmt(date(), { weekday: "long", day: "numeric", month: "long" })}</div><h1>${page === 7 ? (coach ? "Administración" : "Mi cuota") : page === 6 ? "Gimnasio" : page ? tabs[page] : state.admin ? "Panel del administrador" : self ? "Mi entrenamiento" : coach ? "Panel de alumnos" : `Hola, ${esc(name.split(" ")[0])}<span>.</span>`}</h1></div>${(managing() && page < 3) || !key ? `<div class="actions">${managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : ""}${!key ? btn("switch", coach ? "Vista alumno" : "Vista entrenador", "repeat-2", "outline") : ""}</div>` : ""}</div>
 ${consultation()?`<section class="modeInfo">Membresía · ${memberLabel(person)}. Podés consultar tu historial y cuotas. Para volver, hablá con el entrenador.</section>`:""}${overview ? `<div class="single">${dashboard()}${person ? plans() : empty("Agregá un alumno para comenzar.")}</div>` : !person && page < 3 ? `<section>Agregá un alumno para comenzar.</section>` : page ? `<div class="single">${[null, plans, chart, schedule, notices, records, gymPage, billingPage][page]()}</div>` : `<div class="grid"><div>${hero()}${gymContact()}${chart()}</div><div>${schedule()}${notices()}</div></div>`}
 <footer>${btn("installHelp","Instalar MIT","smartphone","link")}${btn("privacyInfo","Privacidad","shield","link")}${publicDemo ? "Demo · Los cambios se guardan solo en este dispositivo" : key ? btn("logout", "Cerrar sesión", "log-out") : btn("phone", "Ingresar con celular", "smartphone")}</footer></main>`;
+  const summary=pendingPanel();
+  if (summary) $("main").insertAdjacentHTML("afterbegin",summary);
   showHistoryWhenVisible();
   syncNotices();
   syncPush();
@@ -2969,10 +3116,12 @@ async function refreshAfterVisit(auth) {
     }
   } catch { /* La actualización periódica vuelve a consultar los turnos. */ }
 }
-async function registerStart(plan, day, student, status) {
+async function registerStart(plan, day, student, status, time) {
   const auth = key;
   status.textContent = "Registrando asistencia…";
   try {
+    if(auth && !student.attendance?.[day] && (!navigator.onLine || pending(student).some(q=>q.day===day && q.plan.id===plan.id)))
+      throw {network:true};
     const mark = student.attendance?.[day] || (auth
       ? await request({ action: "start_plan", id: student.id, data: [plan.id, day] }, auth)
       : fees.startVisit(state, student, day));
@@ -2986,21 +3135,30 @@ async function registerStart(plan, day, student, status) {
         mark.released.map((x) => when(x.date) + " " + x.time).join(", ") + ".";
       if (auth) refreshAfterVisit(auth);
     }
-  } catch {
+  } catch (error) {
+    if (auth && currentSession(auth) && error.network && !student.attendance?.[day]) {
+      try {
+        rememberWorkout(student,plan,day,time,null);
+        status.textContent="Asistencia guardada en el celular · Pendiente de sincronización";
+        return;
+      } catch {}
+    }
     status.textContent = "No se pudo confirmar la asistencia. ";
     const retry = document.createElement("button");
     retry.type = "button";
     retry.className = "link";
     retry.textContent = "Reintentar";
-    retry.onclick = () => registerStart(plan, day, student, status);
+    retry.onclick = () => registerStart(plan, day, student, status, time);
     status.append(retry);
   }
 }
 function openWorkout(plan) {
   const day = fees.today(),
     token = plan.id + day;
+  const auth=key, owner=person;
+  const time=new Intl.DateTimeFormat("es-AR",{timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(new Date());
   const done = person.done.includes(token),
-    view = managing() || consultation() || pilot.expired(plan,day);
+    view = (state.localTraining && done) || managing() || consultation() || pilot.expired(plan,day);
   const draftKey = "mitWorkout:" + person.id + ":" + plan.id;
   const editable = !view && !done;
   const saved = person.workouts?.[token];
@@ -3026,7 +3184,7 @@ function openWorkout(plan) {
         !m.warmup && items[i-1]?.warmup ? "<h3>Ejercicios principales</h3>" : "") +
         workoutItem(m,i,done,editable)).join("") +
       (done && saved ? sessionDetail(token) : "") +
-      (state.coach
+      (state.coach && !state.localTraining
         ? btn("plan:" + plan.id, "Editar plan", "pencil", "soft")
         : ""),
     view
@@ -3036,7 +3194,11 @@ function openWorkout(plan) {
             throw Error("Cambió el día. Volvé a abrir la rutina.");
           const rows = done ? null : collect();
           const currentForm = modal.querySelector("form");
-          if (key) {
+          try {
+          if (auth) {
+            if (!currentSession(auth)) throw Error("La sesión cambió.");
+            if (!navigator.onLine || (rows && pending(owner).some(q=>q.plan.id===plan.id && q.day===day)))
+              throw {network:true,message:"Volvé a conectarte para deshacer."};
             const latest = await request();
             if (!modal.open || !currentForm.isConnected) return;
             const who = latest.coach
@@ -3052,6 +3214,14 @@ function openWorkout(plan) {
             state = latest;
           }
           await save("workout", [plan.id, day, rows]);
+          } catch(e) {
+            if (!auth || !rows || !e.network || !currentSession(auth)) throw e;
+            rememberWorkout(owner,plan,day,time,rows);
+            modal.close();
+            render();
+            toast("Rutina guardada en este celular");
+            if(navigator.onLine) refresh();
+          }
           localStorage.removeItem(draftKey);
         },
     done ? "Deshacer finalización" : "Completar rutina",
@@ -3060,7 +3230,7 @@ function openWorkout(plan) {
   if (!key) localStorage.demoMIT = JSON.stringify(state);
   const form = modal.querySelector("form"),
     inputs = Array.from(form.querySelectorAll(".workItem input"));
-  if (!state.coach) registerStart(plan, day, person, form.querySelector(".presence"));
+  if (!state.coach) registerStart(plan, day, person, form.querySelector(".presence"), time);
   const bar = form.querySelector(".restBar"),
     select = bar.querySelector("select"),
     toggle = bar.querySelector(".restToggle"),
@@ -3379,7 +3549,29 @@ async function act(action, el) {
         return;
       }
       return refresh();
+    case "dropPending": {
+      const q=pending().find(q=>q.plan.id===id && q.day===action.split(":")[2]);
+      if (!q?.error) return;
+      return popup("Descartar el registro pendiente",`<p>Se eliminará del celular el registro de ${esc(q.plan.title)} del ${when(q.day)}. Esta acción no se puede deshacer.</p>`+
+        btn("close","Cancelar","","soft"),()=>{
+        const k=queueKey(q.id,q.plan.id,q.day);
+        if(currentSession(key) && localStorage.getItem(k)===JSON.stringify(q)) localStorage.removeItem(k);
+        modal.close();
+        render();
+      },"Descartar copia");
+    }
+    case "pending": {
+      const q=pending().find(q=>q.plan.id===id && q.day===action.split(":")[2]);
+      if(q) return showPending(q);
+      return refresh();
+    }
     case "logout":
+      if (pending().length) return popup("Hay registros pendientes",
+        "<p>Si cerrás sesión ahora, se perderán los registros que todavía no se enviaron. Reconectate antes para conservarlos.</p>"+
+        btn("close","Volver","","soft")+btn("leaveOffline","Eliminar pendientes y salir","","outline"));
+      // fall through
+    case "leaveOffline":
+      clearTraining();
       await Promise.race([
         stopPush().catch(() => {}),
         new Promise((r) => setTimeout(r, 1800)),
@@ -3529,14 +3721,17 @@ async function act(action, el) {
       $("#moves").lastElementChild.scrollIntoView({ block: "start" });
       lucide.createIcons();
       return;
-    case "work":
-      if (person?.detailTag) {
+    case "work": {
+      const q=pending(person).find(q=>q.plan.id===id && q.day===fees.today() && q.rows);
+      if (q) return showPending(q);
+      if (person?.detailTag && navigator.onLine) {
         if (managing() && !(await loadDetail("card"))) return;
         if (person.done.includes(id + fees.today()) && !(await loadDetail("history"))) return;
         p = person.plans.find(x => x.id === id);
       }
       if (p) return openWorkout(p);
       return;
+    }
     case "goalMetric":
       metric = objectives[person.profile.goal][0];
       page = 2;
@@ -3780,6 +3975,11 @@ document.onchange = (e) => {
 };
 async function refresh() {
   if (!key || syncing) return;
+  if (!navigator.onLine) {
+    connection(true);
+    if (state===demo && !restoreTraining()) loading();
+    return;
+  }
   const token = key;
   syncing = true;
   try {
@@ -3805,8 +4005,13 @@ async function refresh() {
       return;
     }
     const before = state;
-    const next = await request();
-    if (token !== key || before !== state) return;
+    let next = await request();
+    if (token !== key || before !== state || modal.open) return;
+    if (pending(ownerOf(next)).length) {
+      next=await sendPending(next,token);
+      if (token!==key || before!==state || modal.open) return;
+      if (before===next) {render();return;}
+    }
     if (next === state) {
       if (!page && reviewDay !== fees.today()) render();
       return;
@@ -3824,7 +4029,8 @@ async function refresh() {
       (state.rev === undefined || next.rev > state.rev || (next.stamp && next.stamp !== state.stamp) || changedAccess || changedAttendance) &&
       !modal.open
     ) {
-      if (state === demo && !next.coach) chooseMetric(next.people[0]);
+      if ((state===demo || state.localTraining) && !next.coach) chooseMetric(next.people[0]);
+      if (state.localTraining) {page=0; studentPanel=next.coach && !next.admin;}
       if (state === demo) studentPanel = next.coach && !next.admin;
       const expanded = new Set(Array.from(document.querySelectorAll(".rollCall[open]"), (el) => el.dataset.slot));
       state = next;
@@ -3838,7 +4044,7 @@ async function refresh() {
   } catch (e) {
     if (token !== key) return;
     connection(true);
-    if (state === demo) loading();
+    if (state === demo && !(e.network && restoreTraining())) loading();
   } finally {
     syncing = false;
   }
@@ -3850,8 +4056,14 @@ if (key) {
 else setTimeout(render, 220);
 if (!publicDemo) {
   setInterval(() => {
-    if (!document.hidden && navigator.onLine) refresh();
-  }, 20000);
+    if (!document.hidden && navigator.onLine && (!modal.open || !modal.querySelector(".workItem"))) refresh();
+  }, 60000);
+  modal.addEventListener("close",()=>{
+    if (key && !modal.open && (state.localTraining || pending().length)) {
+      if (navigator.onLine) refresh();
+      else render();
+    }
+  });
   window.addEventListener("offline", () => connection(true));
   window.addEventListener("online", () => {
     syncPush();

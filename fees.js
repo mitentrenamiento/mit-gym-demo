@@ -250,7 +250,7 @@ const fees = (() => {
     const mark = presence(state.classes, id, d);
     const visits = { ...student.attendance, [d]: mark };
     if (limitReached(state.billing || [], id, visits, d)) {
-      const later = mine(state.classes, id, d).filter((c) => c.date > d);
+      const later = mine(state.classes, id, d).filter((c) => c.date > d && c.date > today());
       let classes = state.classes;
       for (const c of later)
         classes = changeTurn(classes, state.billing, id, ["skip", c.id, c.date]);
