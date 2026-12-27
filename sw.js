@@ -1,4 +1,4 @@
-const name = "mit-65-4d7e437a87a0";
+const name = "mit-66-3dfecc712502";
 const catalogHash = "16d747f9b5853a0bcd34cf2e19eb009f6091685d9ff1e14e82a326ab984e50da";
 const catalogFile = "./exercises.js" + (catalogHash ? "?v=" + catalogHash : "");
 self.addEventListener("message", e => {

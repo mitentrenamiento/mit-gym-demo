@@ -1,4 +1,4 @@
-const appBuild = "mit-65-4d7e437a87a0";
+const appBuild = "mit-66-3dfecc712502";
 if (/Android/i.test(navigator.userAgent)) {
   const root = document.documentElement;
   root.classList.add("android");
@@ -246,9 +246,10 @@ demo.personal ??= {
   done: [],
   read: [],
 };
+let evolutionStudent = null;
 let studentPanel = !key && !!demo.coach;
 const managing = () =>
-  state.admin || (state.coach && (!state.personal || (page !== 0 && studentPanel)));
+  state.admin || (state.coach && (!state.personal || (page === 2 ? !!evolutionStudent : page !== 0 && studentPanel)));
 const icon = (name) => `<i data-lucide="${name}"></i>`;
 const btn = (act, label, ic = "", cls = "") =>
   `<button type="button" class="${cls}" data-act="${act}">${ic ? icon(ic) : ""}${label}</button>`;
@@ -1092,6 +1093,7 @@ async function save(action, data) {
   if (action === "add" || action === "enroll") {
     selected = state.people.at(-1).id;
     planIndex = 0;
+    if (page === 2 && isTrainer()) studentPanel = true;
     if (studentPanel) page = 1;
   }
   modal.close();
@@ -2644,6 +2646,7 @@ function openFollow(action) {
   chooseMetric(student);
   activityMonth = activityDay = null;
   page = group === "idle" ? 2 : 1;
+  if (page === 2) evolutionStudent = id;
   render();
   window.scrollTo(0, 0);
   if (group === "new" && !student.plans.length) return act("plan");
@@ -2655,12 +2658,15 @@ function render() {
   state.news = noticeStore.active(state.news);
   if (!page) reviewDay = fees.today();
   if (page === 6 && !isTrainer()) page = 0;
+  const trainerChart = page === 2 && isTrainer() && state.personal;
+  const chartStudent = trainerChart && state.people.find(p => p.id === evolutionStudent);
+  if (trainerChart && !chartStudent) evolutionStudent = null;
   const overview = isTrainer() && managing() && page === 1;
   const self = state.coach && !managing();
   person = self
     ? state.personal
-    : state.people.find((p) => p.id === selected) || state.people[0];
-  if (!self) selected = person?.id;
+    : chartStudent || state.people.find((p) => p.id === selected) || state.people[0];
+  if (!self && !trainerChart) selected = person?.id;
   const coach = state.coach;
   let name = state.admin
     ? "Administrador"
@@ -2671,7 +2677,13 @@ function render() {
     page === 1 && state.coach && state.personal && !state.admin
       ? `<div class="workspace" role="group" aria-label="Vista del entrenador">${btn("mode:mine", "Mi entrenamiento", "dumbbell", page < 6 && self ? "chosen" : "")}${btn("mode:students", "Panel de alumnos", "users", page >= 6 || self ? "" : "chosen")}${btn("gym", "Gimnasio", "building-2", page === 6 ? "chosen" : "")}${btn("fees", "Cuotas", "wallet", page === 7 ? "chosen" : "")}</div>`
       : "";
-  const studentPicker = managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : "";
+  const studentPicker = trainerChart
+    ? `<select id="evolutionPerson" aria-label="Ver evolución de">
+        <option value="">Mi evolución</option>
+        ${[...state.people].sort((a,b) => a.name.trim().localeCompare(b.name.trim(),"es-AR",{sensitivity:"base"}))
+          .map(p => `<option value="${esc(p.id)}" ${p === chartStudent ? "selected" : ""}>${esc(p.name)}</option>`).join("")}
+      </select>${self ? "" : btn("add", "Alumno", "user-plus", "soft")}`
+    : managing() && page < 3 ? `${state.people.length ? `<select id="person" aria-label="Alumno">${state.people.map((p) => `<option value="${p.id}" ${selected === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select>` : ""}${btn("add", "Alumno", "user-plus", "soft")}` : "";
   const plans = () =>
     `<section>${head(self ? "Mis planes" : managing() ? "Planes de " + esc(person.name) : "Planes de entrenamiento", 1)}${isTrainer() && managing() ? `<div class="studentTools">${btn("profile", "Ficha del alumno", "clipboard-list", "soft")}${key ? btn("accessPanel", "Acceso del alumno", "smartphone", "outline") + btn("restoreStudent","Recuperar acceso","key-round","soft") : ""}</div>` : ""}${person.plans.map((p) => `<div class="row"><div class="grow"><strong>${esc(p.title)}</strong><small>${scheduledOn(p) ? "Hoy · " : ""}${weekLabel(p)}</small>${planDeadline(p)}<small>${p.minutes} min · ${p.items?.length ?? p.itemCount} ejercicio${(p.items?.length ?? p.itemCount) === 1 ? "" : "s"}</small></div>${coach ? small("plan:" + p.id, "pencil", "Editar plan") : ""}${btn("work:" + p.id, self && !consultation() && !pilot.expired(p) ? (person.done.includes(p.id + fees.today()) ? "Completado" : "Empezar") : "Ver rutina", "", "outline")}</div>`).join("") || empty("Sin planes.")}${coach ? btn("plan", "Crear plan", "plus", "primary") : ""}</section>`;
   $("#root").innerHTML =
@@ -3469,7 +3481,11 @@ async function act(action, el) {
       if (+id < 0 || +id >= tabs.length) return;
       if (isTrainer() && state.personal) {
         // Los enlaces del resumen personal deben abrir los datos del entrenador.
-        if (!page && ((+id === 1 && el?.closest(".hero")) || +id === 2)) studentPanel = false;
+        if (!page && +id === 1 && el?.closest(".hero")) studentPanel = false;
+        if (+id === 2 && page !== 2) {
+          evolutionStudent = null;
+          if (page !== 0) chooseMetric(state.personal);
+        }
         if (+id === 0 && page !== 0) chooseMetric(state.personal);
       }
       page = +id;
@@ -3760,6 +3776,7 @@ async function act(action, el) {
       return;
     }
     case "goalMetric":
+      if (!page) evolutionStudent = null;
       metric = objectives[person.profile.goal][0];
       page = 2;
       window.scrollTo(0, 0);
@@ -3986,6 +4003,13 @@ document.onchange = (e) => {
     $("#recordHint").textContent = recordHint(e.target.value, previous);
     if (student)
       modal.querySelector("[name=athlete]").value = shortName(student.name);
+  }
+  if (e.target.id === "evolutionPerson" && isTrainer() && page === 2) {
+    evolutionStudent = e.target.value || null;
+    activityMonth = activityDay = null;
+    chooseMetric(state.people.find(p => p.id === evolutionStudent) || state.personal);
+    render();
+    return;
   }
   if (e.target.id === "person") {
     selected = e.target.value;
