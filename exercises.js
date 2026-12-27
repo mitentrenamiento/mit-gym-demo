@@ -1230,7 +1230,7 @@ const exercises = (() => {
       return leg(hip,[61,131],[30,132],[19,135])+
         '<path d="'+path+'" fill="none" stroke="'+shirt+'" stroke-linecap="round" stroke-width="18"/>'+
         dot(hip,10)+arm(s,[104,111],[105,134])+
-        line([s,[116,89+phase*9]],skin,7)+athleteHead([119,89+phase*10],[6,phase*7],female);
+        line([s,[119,90]],skin,7)+athleteHead([119,90],[1,8],female);
     }
     if (pose==="climber" || pose==="plankPair") {
       const plank=pose==="plankPair", s=[105,plank?111:91], h=[65,plank?120:106];

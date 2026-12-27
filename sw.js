@@ -1,5 +1,5 @@
-const name = "mit-61-b7a16ab4f1b0";
-const catalogHash = "89ad524dc1ae3bb6acccb878972478c173a1a1c1513eb41fc4e1a5f6f8c46183";
+const name = "mit-62-cf18f46e68a5";
+const catalogHash = "16d747f9b5853a0bcd34cf2e19eb009f6091685d9ff1e14e82a326ab984e50da";
 const catalogFile = "./exercises.js" + (catalogHash ? "?v=" + catalogHash : "");
 self.addEventListener("message", e => {
   if (e.data === "mit-build") e.source?.postMessage({build:name});

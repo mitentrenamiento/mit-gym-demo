@@ -1,4 +1,4 @@
-const appBuild = "mit-61-b7a16ab4f1b0";
+const appBuild = "mit-62-cf18f46e68a5";
 if (/Android/i.test(navigator.userAgent)) {
   const root = document.documentElement;
   root.classList.add("android");
