@@ -1,4 +1,4 @@
-const appBuild = "mit-64-b16fc20b318c";
+const appBuild = "mit-65-4d7e437a87a0";
 if (/Android/i.test(navigator.userAgent)) {
   const root = document.documentElement;
   root.classList.add("android");
@@ -248,7 +248,7 @@ demo.personal ??= {
 };
 let studentPanel = !key && !!demo.coach;
 const managing = () =>
-  state.admin || (state.coach && (studentPanel || !state.personal));
+  state.admin || (state.coach && (!state.personal || (page !== 0 && studentPanel)));
 const icon = (name) => `<i data-lucide="${name}"></i>`;
 const btn = (act, label, ic = "", cls = "") =>
   `<button type="button" class="${cls}" data-act="${act}">${ic ? icon(ic) : ""}${label}</button>`;
@@ -584,7 +584,7 @@ function chooseMetric(p) {
   metric = Array.isArray(goal) ? goal[0] : metrics[0];
 }
 function enterSession(token, result) {
-  chooseMetric(result.people[0]);
+  chooseMetric(result.personal || result.people[0]);
   key = token;
   state = result;
   studentPanel = isTrainer();
@@ -2655,7 +2655,7 @@ function render() {
   state.news = noticeStore.active(state.news);
   if (!page) reviewDay = fees.today();
   if (page === 6 && !isTrainer()) page = 0;
-  const overview = isTrainer() && managing() && page <= 1;
+  const overview = isTrainer() && managing() && page === 1;
   const self = state.coach && !managing();
   person = self
     ? state.personal
@@ -3467,6 +3467,11 @@ async function act(action, el) {
     case "go":
       activityDay = activityMonth = null;
       if (+id < 0 || +id >= tabs.length) return;
+      if (isTrainer() && state.personal) {
+        // Los enlaces del resumen personal deben abrir los datos del entrenador.
+        if (!page && ((+id === 1 && el?.closest(".hero")) || +id === 2)) studentPanel = false;
+        if (+id === 0 && page !== 0) chooseMetric(state.personal);
+      }
       page = +id;
       window.scrollTo(0, 0);
       break;
